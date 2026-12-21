@@ -90,6 +90,17 @@ function offset(r: Room) {
   engine.Execute(out, r.clearance * scale)
   return out
 }
+// Manifold markers scale with the viewport. Contact is measured at the
+// model coordinate, including polygon edges and vertices, never in pixels.
+export function containsPoint(r: Room, p: Point) {
+  return C.Clipper.PointInPolygon(toInt(p), path(r)) !== 0
+}
+export function clearPoint(p: Point, zones: Room[]) {
+  const q = toInt(p)
+  return !zones.some(
+    (z) => z.kind === 'keepout' && offset(z).some((r) => C.Clipper.PointInPolygon(q, r) !== 0),
+  )
+}
 export function clearancePaths(r: Room) {
   return offset(r).map((p) => p.map((q) => ({ x: q.X / scale, y: q.Y / scale })))
 }
@@ -202,14 +213,18 @@ function outlines(paths: C.Paths) {
 }
 
 export function remainingOutlines(room: Room, existing: Room[]): Point[][] {
-  const original = path(room)
-  const remainder = clip([original], existing.map(path))
+  return availableOutlines([room], existing)
+}
+
+export function availableOutlines(rooms: Room[], existing: Room[]): Point[][] {
+  const floor = clip(rooms.map(path), [], C.ClipType.ctUnion)
+  const remainder = clip(floor, existing.map(path))
   // The editor stores simple polygons. Open an enclosed hole by cutting
   // through it, retaining the negative rings until the cut is complete.
   function openHoles(paths: C.Paths, depth: number): Point[][] {
     const hole = paths.find((ring) => !C.Clipper.Orientation(ring))
     if (!hole) return outlines(paths)
-    if (depth > existing.length + 1)
+    if (depth > rooms.length + existing.length + 1)
       throw Error('Could not separate the enclosed groups. Adjust a boundary and try again.')
     const b = pathBounds([hole])
     const mid = (b.left + b.right) / (2 * scale)
@@ -220,6 +235,13 @@ export function remainingOutlines(room: Room, existing: Room[]): Point[][] {
 
 export function splitOutlines(room: Room, axis: 'x' | 'y', value: number) {
   return divide([path(room)], axis, value).map(outlines)
+}
+
+export function connectedArea(group: Room, blocked: Room[]) {
+  if (!blocked.length) return true
+  // Match the routing graph's corner treatment at keep-outs.
+  const { free } = connectionRegion([group], blocked, 0.35)
+  return free.filter((p) => C.Clipper.Orientation(p.map(toInt))).length === 1
 }
 
 // Keep hole rings from the difference. Insetting the complete region shrinks

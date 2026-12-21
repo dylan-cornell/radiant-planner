@@ -4,7 +4,15 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.5.0 · Manifold supply and return paths** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.5.1 · Groups that touch their manifold** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Manifold contact
+
+**Groups must touch their manifold** is on by default once you place a manifold. Its center must be inside the assigned group or on an edge or corner, clear of keep-outs and their clearances. Several groups can share the same point. Both leads stay within their group. Plans without manifolds can still use draft groups and floor-only previews.
+
+- Place a manifold on the floor and choose **Auto-generate groups**. The planner can join adjacent rooms and split the floor at the manifold, including fan-shaped boundaries. It can keep larger groups with multiple loops when extra splits would leave runs disconnected or use too many ports. Review any uncovered areas in the preview.
+- Existing boundaries stay in place. If a group loses contact, its connection and active port reservation are suspended. Move the marker or edit the group to restore contact. To redraw a saved layout use **Replace existing groups** after backing up any custom group settings.
+- For remote connections or an exterior manifold, turn the rule off in **Piping**. You can also change it when applying a group preview. The project saves your choice.
 
 ## Generating floor routes
 
@@ -19,22 +27,22 @@ Rectangular groups are divided into strips using the estimated loop count. Spira
 
 Each loop total combines the floor centerline including curved turns, both drawn lead lengths and the two extra per-end allowances. The group preview and the Routes list show combined lead length separately. Reposition a manifold or edit a keep-out to recalculate connections. Saved group boundaries stay editable and fixed until you explicitly replace them.
 
-The planner tries to follow the perimeter of heated groups and compares mirrored orientations for rectangular runs. It uses connected room outlines, detours around keep-outs and their clearances, and flags paths that may cross heated areas. An outside manifold enters at the nearest floor boundary. A disconnected area or blocked manifold can leave a run without a connection. Check all warnings, including any unassigned or unavailable ports, before using the totals.
+The planner tries to follow the perimeter of heated groups and compares mirrored orientations for rectangular runs. It uses connected room outlines, detours around keep-outs and their clearances, and flags paths that may cross heated areas. With the contact rule off, an outside manifold enters at the nearest floor boundary. A disconnected area or blocked manifold can leave a run without a connection. Check all warnings, including any unassigned or unavailable ports, before using the totals.
 
 **Installation limits** — These paths are schematic. Lines can share a corridor or cross other tubing. Shared room boundaries are treated as passable. All ports terminate at the manifold marker. Verify physical pipe separation, wall penetrations, bends, risers, heat output and hydraulics with the installer.
 
 ## Generating editable groups
 
-Choose **Auto-generate groups** beside the bottom room bar on phones and tablets, or at the top of the right panel on desktop. Draw at least one room to enable it. The preview fills uncovered portions of each room and shows net areas and estimated loop counts. Keep-outs and their clearances remain separate and reduce the net heating area. Fully excluded areas are skipped.
+Choose **Auto-generate groups** beside the bottom room bar on phones and tablets, or at the top of the right panel on desktop. Draw at least one room to enable it. The preview fills uncovered portions of the floor and shows net areas and estimated loop counts. Keep-outs and their clearances remain separate and reduce the net heating area. Fully excluded areas are skipped.
 
-- **Split large areas by estimated loop length** targets one loop per group. With a manifold present, splitting starts enabled. The generator tries the longer dimension first and budgets both leads. For clear rectangles it gives the more distant portion less floor area when its leads use more of the loop limit. Port availability, irregular boundaries and actual routing can change the final loop count. Without a manifold, estimates omit travel.
+- **Split large areas by estimated loop length** targets one loop per group. With a manifold present, splitting starts enabled. The generator budgets both leads. With contact disabled it splits by room and can give a distant portion less floor area when the leads use more of its loop limit. Port availability, irregular boundaries and actual routing can change the final loop count. Without a manifold, estimates omit travel.
 - **Replace existing groups** is off by default. Turning it on also replaces the old groups’ custom PEX settings and port assignments. Rooms, keep-outs, manifolds and project defaults stay in place.
 - **Apply** creates regular editable groups. Drag their edges or corners in Heating, edit names and dimensions, or change PEX settings and assignments in Piping. Later edits never trigger regeneration. Use Undo to reverse the entire generation step.
 
 ## Planning the piping
 
 1. Use **Auto-generate groups**, select a room and choose **Create group from room**, or draw a custom group.
-2. Choose **Manifold** and tap inside or outside the floor. Repeat for additional manifolds. In **Piping**, drag a marker to move it, or select it to rename, rotate or change its port count. Each numbered port represents a supply and return pair. Marker dimensions are schematic.
+2. Choose **Manifold** and tap on the floor or its boundary. Repeat for additional manifolds. In **Piping**, drag a marker to move it, or select it to rename, rotate or change its port count. Each numbered port represents a supply and return pair. Marker dimensions are schematic.
 3. Set **PEX defaults** or open a group and enable **Custom PEX settings**. The initial values of ½″ PEX, 9 in spacing, a 300 ft limit and zero extra length are editable examples. Select manufacturer limits appropriate to your installation. Size is recorded for reference and does not set the hydraulic limits.
 4. Open **Group assignments** to select a manifold or leave it on Auto. Expand **Loop ports** to reserve a particular port. Choosing a port also fixes that group to the current manifold. Warnings identify unavailable ports, insufficient capacity and connections beyond the loop limit.
 

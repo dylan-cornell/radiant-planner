@@ -1597,3 +1597,13 @@ aside {
 .runRow .leadLength {
   text-align: right;
 }
+.contactIssue {
+  padding: 9px 11px;
+  border-radius: 6px;
+  color: #964511;
+  background: #fff2e6;
+}
+.pipingPanel .contactRule {
+  margin: 6px 0;
+  font-size: 12px;
+}

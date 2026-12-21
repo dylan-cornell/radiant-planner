@@ -68,7 +68,11 @@ test('splitting uses PEX settings, excludes blocked area and allows shared-wall 
   const closer = suggestGroups({ ...single, pex: { ...defaults, spacing: 6 } }, split)
   assert.equal(closer.added.length, 3)
   const far = suggestGroups(
-    { ...single, manifolds: [{ x: 480, y: 108, id: 'a', name: 'Remote', ports: 6, vertical: false }] },
+    {
+      ...single,
+      requireContact: false,
+      manifolds: [{ x: 480, y: 108, id: 'a', name: 'Remote', ports: 6, vertical: false }],
+    },
     split,
   )
   assert.ok(far.added.length > added.length)

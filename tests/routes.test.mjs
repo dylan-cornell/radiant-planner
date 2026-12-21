@@ -90,7 +90,12 @@ test('an unrouteable width or exhausted length budget cannot silently produce a 
 
 test('a full-height keep-out leaves separate runs with clearance and does not invent ports', () => {
   const wall = { ...group, kind: 'keepout', id: 'wall', x: 96, w: 48, clearance: 6 }
-  const [r] = run({ ...plan, zones: [group, wall], pex: { ...defaults, limit: 8000 } })
+  const [r] = run({
+    ...plan,
+    requireContact: false,
+    zones: [group, wall],
+    pex: { ...defaults, limit: 8000 },
+  })
   assert.equal(r.pattern, 'serpentine')
   assert.equal(r.row.count, 1)
   assert.equal(r.loops.length, 2)

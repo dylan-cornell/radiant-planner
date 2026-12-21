@@ -133,16 +133,18 @@ export function GroupPreview({
   apply: (next: Plan, firstId: string) => void
   cancel: () => void
 }) {
+  const [contact, setContact] = useState(plan.requireContact !== false)
+  const strict = contact && !!plan.manifolds?.length
   const [replace, setReplace] = useState(false)
   const [split, setSplit] = useState(!!plan.manifolds?.length)
   const count = plan.zones?.filter((r) => r.kind === 'group').length ?? 0
   const result = useMemo(() => {
     try {
-      return suggestGroups(plan, { replace, split })
+      return suggestGroups({ ...plan, requireContact: contact }, { replace, split })
     } catch (error) {
       return error instanceof Error ? error : new Error('Could not generate these groups.')
     }
-  }, [plan, replace, split])
+  }, [plan, replace, split, contact])
   const preview = result instanceof Error ? undefined : result
   const routes = useMemo(
     () =>
@@ -154,13 +156,25 @@ export function GroupPreview({
   const added = preview?.added ?? []
   const rows = preview?.circuits.groups.filter((row) => added.includes(row.group)) ?? []
   const warnings = plan.manifolds?.length && preview?.circuits.groups.some((r) => r.warning)
+  const contactFailure =
+    strict &&
+    preview?.circuits.groups.find((r) => r.contactError || (!r.manifold && added.includes(r.group)))
   const multi = split && rows.some((row) => row.count !== 1)
   const remaining = preview?.stats.remaining ?? 0
   return (
     <div className="groupPreview">
+      {plan.manifolds?.length ? (
+        <label className="groupChoice">
+          <input type="checkbox" checked={contact} onChange={(e) => setContact(e.target.checked)} />
+          Groups must touch their manifold
+        </label>
+      ) : null}
       <p>
-        Follow room outlines and deduct keep-outs and their clearances. You can edit every group after
-        applying.
+        {strict
+          ? 'Each group must include its manifold center, on the boundary or inside. Groups may span adjacent rooms.'
+          : plan.manifolds?.length
+            ? 'Follow room outlines and allow connections across groups.'
+            : 'Place a manifold first to generate groups around it. Without one, groups are drafts by room.'}
       </p>
       <label className="groupChoice">
         <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
@@ -227,7 +241,7 @@ export function GroupPreview({
                   Some areas could not be split into single-loop groups. Review them in Piping.
                 </p>
               )}
-              {warnings ? (
+              {warnings && !contactFailure ? (
                 <p className="issue">
                   <TriangleAlert size={15} /> Check paths, available ports and assignments in Piping.
                 </p>
@@ -242,10 +256,18 @@ export function GroupPreview({
               </p>
             )
           )}
+          {contactFailure && (
+            <p className="issue" role="alert">
+              <strong>{contactFailure.group.name}</strong> · {contactFailure.warning}{' '}
+              {count && !replace ? 'Select Replace existing groups to redraw their boundaries.' : ''}
+            </p>
+          )}
           {remaining > 0.01 && (
             <p className="issue">
-              {area(remaining, units)} remains uncovered. Review narrow gaps or complex edges on the
-              plan.
+              {area(remaining, units)} remains uncovered.{' '}
+              {strict
+                ? 'Place a manifold in each uncovered section, clear of keep-outs, or adjust the existing groups.'
+                : 'Review narrow gaps or complex edges on the plan.'}
             </p>
           )}
         </>
@@ -254,7 +276,7 @@ export function GroupPreview({
         <button onClick={cancel}>Cancel</button>
         <button
           className="primary"
-          disabled={!added.length}
+          disabled={!added.length || !!contactFailure}
           onClick={() => preview && added.length && apply(preview.proposed, added[0].id)}
         >
           <Check size={16} />

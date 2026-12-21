@@ -10,7 +10,9 @@ const room = { ...hall, id: 'b', name: 'Office', x: 240, w: 90, h: 90 }
 const office = { ...room, kind: 'group', id: 'g' }
 const obstacle = { ...hall, kind: 'keepout', id: 'cut', x: 105, w: 30, h: 180, clearance: 6 }
 const west = { x: 0, y: 0, ports: 8, vertical: false, id: 'm1', name: 'West' }
+// These tests cover remote connections with the contact rule disabled.
 const plan = {
+  requireContact: false,
   name: 'Test',
   rooms: [hall, room],
   manifolds: [west],

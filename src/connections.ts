@@ -1,4 +1,4 @@
-import { connectionRegion } from './geometry.ts'
+import { connectionRegion, containsPoint, clearPoint } from './geometry.ts'
 import type { Point, Plan, Room } from './model.ts'
 import type { Manifold } from './piping.ts'
 
@@ -127,7 +127,30 @@ function network(rings: Point[][]) {
   return { from, edges }
 }
 
-export function connectionPlanner(plan: Plan, defaultSpacing: number) {
+export function requiresContact(plan: Plan) {
+  return plan.requireContact !== false && !!plan.manifolds?.length
+}
+
+export function touches(group: Room, m: Manifold, zones: Room[]) {
+  return containsPoint(group, m) && clearPoint(m, zones)
+}
+
+// Restrict both legs to the same group, including when the floor is concave.
+// Cache the graphs only for this revision of the plan.
+export function connectionPlanner(plan: Plan, defaultSpacing: number): Planner {
+  if (!requiresContact(plan)) return forFloor(plan, defaultSpacing)
+  const graphs = new Map<Room, ReturnType<typeof forFloor>>()
+  const blocked = plan.zones?.filter((z) => z.kind === 'keepout') ?? []
+  return (m, end, toward, spacing, side, group) => {
+    if (!graphs.has(group))
+      graphs.set(
+        group,
+        forFloor({ ...plan, rooms: [group], zones: [...blocked, group] }, defaultSpacing, true),
+      )
+    return graphs.get(group)!(m, end, toward, spacing, side)
+  }
+}
+function forFloor(plan: Plan, defaultSpacing: number, local = false) {
   const zones = plan.zones ?? []
   const groups = zones.filter((g) => g.kind === 'group')
   const spacing = (g: Room) => g.assignment?.pex?.spacing ?? defaultSpacing
@@ -146,13 +169,15 @@ export function connectionPlanner(plan: Plan, defaultSpacing: number) {
   })
   const origins = new Map<string, ReturnType<typeof prepare>>()
   function prepare(m: Manifold) {
+    if (local && !touches(plan.rooms[0], m, zones)) return
     const source = { x: m.x, y: m.y }
     // An external manifold connects to the nearest exterior wall only.
     // Never snap past an exclusion or across a disconnected slab.
     const wall = inside(floor, source) ? source : nearest(floor, source)
     if (!wall) return
     const entry = inside(base.edges, wall) ? wall : nearest(base.edges, wall)
-    if (!entry || distance(wall, entry) > margin * 2 + eps) return
+    if (!entry) return
+    if (local ? !visible(floor, wall, entry) : distance(wall, entry) > margin * 2 + eps) return
     for (const block of blocks) {
       if (
         inside(block, source) ||
@@ -188,4 +213,11 @@ export function connectionPlanner(plan: Plan, defaultSpacing: number) {
   }
   return connect
 }
-export type Planner = ReturnType<typeof connectionPlanner>
+export type Planner = (
+  m: Manifold,
+  end: Point,
+  toward: Point,
+  spacing: number,
+  side: number,
+  group: Room,
+) => { points: Point[]; shared: boolean } | undefined

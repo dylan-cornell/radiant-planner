@@ -9,6 +9,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
+import { requiresContact, touches } from './connections.ts'
 import { color } from './geometry.ts'
 import { defaults, pipeLength, sizes, validPex, maxPorts } from './piping.ts'
 import type { Assignment, CircuitPlan, Manifold, Pex, Schedule } from './piping.ts'
@@ -24,6 +25,7 @@ type PanelProps = {
   add: () => void
   remove: () => void
   notify: (message: string) => void
+  setContact: (v: boolean) => void
   setDefaults: (p: Pex) => void
   change: (m: Manifold) => void
   assign: (group: Room, data: Assignment) => void
@@ -130,7 +132,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
   const a = group.assignment ?? {}
   const automatic = a.target === undefined
   const bank = manifold && schedule.banks.get(manifold.id)
-  const index = ms.findIndex((m) => m.id === manifold?.id)
+  const index = ms.findIndex((m) => m.id === (manifold?.id ?? a.target))
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -146,13 +148,19 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
         <span>
           {group.name}
           <small>
-            {index === -1 ? 'Unassigned' : 'M' + (index + 1)} · {count || '–'}{' '}
-            {count === 1 ? 'loop' : 'loops'} ·{' '}
-            {route && !count
-              ? 'No route'
-              : total === null
-                ? 'Check connection'
-                : pipeLength(total, units) + ' est.'}
+            {row.contactError ? (
+              'Check connection'
+            ) : (
+              <>
+                {index === -1 ? 'Unassigned' : 'M' + (index + 1)} · {count || '–'}{' '}
+                {count === 1 ? 'loop' : 'loops'} ·{' '}
+                {route && !count
+                  ? 'No route'
+                  : total === null
+                    ? 'Check connection'
+                    : pipeLength(total, units) + ' est.'}
+              </>
+            )}
           </small>
         </span>
         {warning && <TriangleAlert className="warning" size={16} />}
@@ -174,11 +182,15 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
             >
               <option value="auto">Auto{manifold && automatic ? ' · M' + (index + 1) : ''}</option>
               <option value="none">Unassigned</option>
-              {ms.map((m, i) => (
-                <option value={i} key={m.id}>
-                  M{i + 1} · {m.name}
-                </option>
-              ))}
+              {ms.map((m, i) => {
+                const disabled = requiresContact(plan) && !touches(group, m, plan.zones ?? [])
+                return (
+                  <option value={i} key={m.id} disabled={disabled}>
+                    M{i + 1} · {m.name}
+                    {disabled ? ' · No contact' : ''}
+                  </option>
+                )
+              })}
             </select>
           </label>
           {warning && <p className="issue">{warning}</p>}
@@ -344,6 +356,21 @@ export function PipingPanel(props: PanelProps) {
         </div>
         {!ms.length && (
           <p>Choose Place, then tap the plan to position a manifold. Drag it to move it.</p>
+        )}
+        {ms.length > 0 && (
+          <>
+            <label className="groupChoice contactRule">
+              <input
+                type="checkbox"
+                checked={plan.requireContact !== false}
+                onChange={(e) => props.setContact(e.target.checked)}
+              />
+              Groups must touch their manifold
+            </label>
+            {requiresContact(plan) && (
+              <p>Place the marker center on a group edge or inside the group, clear of keep-outs.</p>
+            )}
+          </>
         )}
         <div className="roomList">
           {ms.map((item, i) => (

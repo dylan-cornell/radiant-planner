@@ -1,6 +1,6 @@
 import type { Plan, Room, Point, Units } from './model.ts'
 import { field, maxPorts } from './routes.ts'
-import { connectionPlanner } from './connections.ts'
+import { connectionPlanner, requiresContact, touches } from './connections.ts'
 import type { Planner } from './connections.ts'
 export { maxPorts }
 
@@ -91,6 +91,7 @@ export type CircuitPlan = ReturnType<typeof estimate> & {
   pex: Pex
   manifold?: Manifold
   ports: number[]
+  contactError?: boolean
   warning: string
 }
 export type Schedule = { connect: Planner; groups: CircuitPlan[]; banks: Map<string, (Port | null)[]> }
@@ -108,7 +109,10 @@ export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold
     row.count = count
     try {
       const { loops, regular } = field(row, plan.zones ?? [], plan.routing ?? 'spiral', connect)
-      if (!loops.length) break
+      if (!loops.length) {
+        if (!last) return fail('No passes fit. Review spacing, clearances or group width.')
+        break
+      }
       if (loops.some((l) => l.blocked))
         return fail('No clear path to the manifold. Check floor boundaries and keep-outs.')
       const leads = loops.reduce((n, l) => n + l.travel + 2 * pex.allowance, 0) / loops.length
@@ -147,17 +151,35 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
       const pex = group.assignment?.pex ?? plan.pex ?? defaults
       return { group, pex, ports: [], warning: '', ...estimate(usable.get(group.id) ?? 0, pex, 0) }
     })
+  const strict = requiresContact(plan)
   function candidates(row: CircuitPlan) {
     const g = row.group
     return ms
       .filter((m) => !g.assignment?.target || g.assignment.target === m.id)
+      .filter((m) => !strict || touches(g, m, plan.zones ?? []))
       .map((m) => sizeFor(plan, g, usable.get(g.id) ?? 0, m, connect))
+  }
+  function reject(row: CircuitPlan, message: string) {
+    row.warning = message
+    row.contactError = true
+    row.total = null
+    row.count = 0
   }
   // Reserve pinned ports across all manual groups before filling the gaps.
   const manual = groups.filter((r) => r.group.assignment?.target)
   for (const row of manual) {
     const choice = candidates(row).find((m) => m.manifold.id === row.group.assignment!.target)
-    if (!choice) continue
+    if (!choice) {
+      reject(
+        row,
+        'This group must touch its assigned manifold. Move the marker or edit the group boundary.',
+      )
+      continue
+    }
+    if (strict && choice.reason && choice.total === null) {
+      reject(row, choice.reason)
+      continue
+    }
     Object.assign(row, choice)
     row.warning = choice.reason
     const bank = banks.get(choice.manifold.id)!
@@ -198,6 +220,17 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
       (o) => !o.reason && o.count > 0 && o.count <= banks.get(o.manifold.id)!.filter((p) => !p).length,
     )
     if (!choice) {
+      if (strict && !options.length) {
+        reject(
+          row,
+          'No manifold touches this group. Place a marker on its edge or inside it, clear of keep-outs.',
+        )
+        continue
+      }
+      if (strict && options.every((o) => o.reason && o.total === null)) {
+        reject(row, options[0].reason)
+        continue
+      }
       row.warning = !ms.length
         ? 'Place a manifold to assign this group.'
         : options.every((o) => o.reason)
@@ -212,9 +245,14 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     fill(row)
   }
   for (const row of groups) {
+    if (row.contactError) continue
     if (!row.floor) row.warning = 'No usable area remains after exclusions.'
     else if (!row.count) row.warning = 'Connection lengths exhaust the loop limit.'
-    else if (row.group.assignment?.target === null) row.warning = 'No manifold assigned.'
+    else if (row.group.assignment?.target === null) {
+      if (strict && !ms.some((m) => touches(row.group, m, plan.zones ?? [])))
+        reject(row, 'No manifold touches this group. Move a marker onto the group.')
+      else row.warning = 'No manifold assigned.'
+    }
   }
   return { groups, banks, connect }
 }

@@ -19,6 +19,7 @@ export type Room = Point & {
 }
 export type Pattern = 'spiral' | 'serpentine'
 export type Plan = {
+  requireContact?: boolean
   routing?: Pattern
   name: string
   rooms: Room[]
@@ -179,6 +180,7 @@ export function readPlan(data: unknown): Plan {
   if (
     !p ||
     typeof p.name !== 'string' ||
+    (p.requireContact !== undefined && typeof p.requireContact !== 'boolean') ||
     (p.routing !== undefined && p.routing !== 'spiral' && p.routing !== 'serpentine') ||
     !Array.isArray(p.rooms) ||
     !(p.zones === undefined || Array.isArray(p.zones)) ||

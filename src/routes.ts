@@ -1,4 +1,4 @@
-import { footprint, routingArea } from './geometry.ts'
+import { footprint, routingArea, vertices, reshape } from './geometry.ts'
 import type { Pattern, Point, Room } from './model.ts'
 import type { CircuitPlan, Schedule } from './piping.ts'
 import { pathLength } from './connections.ts'
@@ -196,14 +196,40 @@ function scan(row: CircuitPlan, blocked: Room[]) {
   )
 }
 
+// At a manifold near a corner, splitting creates tapered fields. Sweep
+// along several directions to avoid tiny disconnected runs near the tip.
+function sweep(row: CircuitPlan, blocked: Room[]) {
+  let best = scan(row, blocked)
+  if (!row.group.points || !row.manifold || best.length === row.count) return best
+  const weight = (paths: Point[][]) => paths.reduce((n, p) => n + pathLength(p), 0)
+  for (let step = 1; step < 6; step++) {
+    const a = (step * Math.PI) / 12,
+      c = Math.cos(a),
+      s = Math.sin(a)
+    const rotate = (g: Room) =>
+      reshape(
+        g,
+        vertices(g).map((p) => ({ x: p.x * c + p.y * s, y: p.y * c - p.x * s })),
+      )
+    const passes = scan({ ...row, group: rotate(row.group) }, blocked.map(rotate))
+    if (!passes.length || passes.length < row.count) continue
+    if (!best.length || (passes.length < best.length && weight(passes) > 0.85 * weight(best))) {
+      best = passes.map((ps) => ps.map((p) => ({ x: p.x * c - p.y * s, y: p.y * c + p.x * s })))
+      if (best.length === row.count) break
+    }
+  }
+  return best
+}
+
 function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner) {
   const { pex, manifold: m } = row
   const start = points[0],
     end = points.at(-1)!
-  const direction = { x: Math.sign(points[1].x - start.x), y: Math.sign(points[1].y - start.y) }
+  const first = distance(points[1], start)
+  const direction = { x: (points[1].x - start.x) / first, y: (points[1].y - start.y) / first }
   const { d, floor } = centerline(points, pex.spacing)
-  const supply = m && connect(m, start, points[1], pex.spacing, 0)
-  const back = m && connect(m, end, points.at(-2)!, pex.spacing, 1)
+  const supply = m && connect(m, start, points[1], pex.spacing, 0, row.group)
+  const back = m && connect(m, end, points.at(-2)!, pex.spacing, 1, row.group)
   const blocked = !!m && (!supply || !back)
   const leads = supply && back ? [supply.points, back.points.slice().reverse()] : []
   const travel = leads.reduce((sum, path) => sum + pathLength(path), 0)
@@ -271,7 +297,7 @@ export function field(
   const regular = (!g.points || Math.abs(footprint(g) - g.w * g.h) < 1e-6) && !blocked.length
   const pattern = regular ? preferred : 'serpentine'
   if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
-  const points = !count ? [] : regular ? rectangles(row, pattern) : scan(row, blocked)
+  const points = !count ? [] : regular ? rectangles(row, pattern) : sweep(row, blocked)
   const size = points.reduce((n, p) => n + p.length, 0)
   if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
   const loops = points.map((p, i) => oriented(p, row, i, connect, regular))
@@ -282,6 +308,7 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
   let budget = 60000
   return schedule.groups.map((row) => {
     const issues = row.warning ? [row.warning] : []
+    if (row.contactError) return { row, pattern: preferred, issues, loops: [] }
     try {
       const { regular, pattern, loops, size } = field(row, zones, preferred, schedule.connect, budget)
       budget -= size

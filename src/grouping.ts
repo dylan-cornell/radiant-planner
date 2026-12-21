@@ -1,5 +1,8 @@
 import {
   coverage,
+  availableOutlines,
+  containsPoint,
+  clearPoint,
   footprint,
   palette,
   remainingOutlines,
@@ -8,7 +11,8 @@ import {
   vertices,
 } from './geometry.ts'
 import { allShapes, problem, valid } from './model.ts'
-import { connectionPlanner } from './connections.ts'
+import { touchingSplit } from './contact.ts'
+import { connectionPlanner, requiresContact } from './connections.ts'
 import { defaults, estimate, schedule, sizeFor, maxPorts } from './piping.ts'
 import type { Plan, Room, Point } from './model.ts'
 
@@ -32,7 +36,7 @@ function fromPoints(pts: Point[], room: Room): Room {
 function demand(plan: Plan, shape: Room, net: number) {
   const pex = plan.pex ?? defaults
   const initial = estimate(net, pex, 0)
-  const ms = plan.manifolds ?? []
+  const ms = (plan.manifolds ?? []).filter((m) => !requiresContact(plan) || containsPoint(shape, m))
   if (!ms.length || !initial.count || initial.count > maxPorts) return initial
   const candidate = { ...plan, zones: [...(plan.zones ?? []), shape] }
   const connect = connectionPlanner(candidate, pex.spacing)
@@ -44,12 +48,35 @@ function demand(plan: Plan, shape: Room, net: number) {
 }
 
 // Balance net area instead of gross width, including the clearance around each exclusion.
-function partition(plan: Plan, room: Room, shape: Room, blocked: Room[], limit: number): Room[] {
+function partition(
+  plan: Plan,
+  room: Room,
+  shape: Room,
+  blocked: Room[],
+  limit: number,
+  maxDepth: number,
+): Room[] {
   const net = (s: Room) => coverage([s, ...blocked]).usable.get(s.id) ?? 0
   function visit(s: Room, budget: number, depth: number): Room[] {
     const area = net(s)
     if (!area) return []
-    const { count } = demand(plan, s, area)
+    const sizing = demand(plan, s, area)
+    // Separate scan lines within a tapered tip are not a reason to keep
+    // cutting the same tip. Split only when the tubing budget calls for it.
+    const pex = plan.pex ?? defaults
+    const count = requiresContact(plan)
+      ? estimate(area, pex, Math.max(0, sizing.leads / 2 - pex.allowance)).count
+      : sizing.count
+    if (requiresContact(plan)) {
+      const markers = plan.manifolds!.filter((m) => containsPoint(s, m) && clearPoint(m, blocked))
+      if (!markers.length) return []
+      if ((count < 2 && markers.length === 1) || budget < 2 || depth >= maxDepth) return [s]
+      const pieces = touchingSplit(s, markers, blocked, Math.max(2, count))
+      if (!pieces) return [s]
+      const first = visit(pieces[0], budget - 1, depth + 1)
+      const second = visit(pieces[1], budget - first.length, depth + 1)
+      return first.length && second.length ? [...first, ...second] : [s]
+    }
     if (count <= 1 || depth >= 10 || budget < 2 || count > budget) return [s]
     const target = (area * Math.floor(count / 2)) / count
     const axes: ('x' | 'y')[] = s.w >= s.h ? ['x', 'y'] : ['y', 'x']
@@ -101,7 +128,7 @@ function partition(plan: Plan, room: Room, shape: Room, blocked: Room[], limit: 
   return visit(shape, limit, 0)
 }
 
-export function suggestGroups(plan: Plan, options: GroupOptions) {
+function generate(plan: Plan, options: GroupOptions, maxDepth: number) {
   const zones = plan.zones ?? [],
     blocked = zones.filter((s) => s.kind === 'keepout')
   const kept = options.replace ? blocked : zones
@@ -111,18 +138,28 @@ export function suggestGroups(plan: Plan, options: GroupOptions) {
   const added: Room[] = []
   let nextId = 1
   const capacity = 250 - plan.rooms.length - kept.length
-  for (const room of plan.rooms) {
-    const fragments = existing.length ? remainingOutlines(room, existing) : [vertices(room)]
+  const strict = requiresContact(plan)
+  const pieces = strict
+    ? availableOutlines(plan.rooms, existing).map((pts) => {
+        const shape = fromPoints(pts, plan.rooms[0])
+        const owner = plan.rooms.find((r) => valid([r, shape]))
+        return { ...shape, kind: undefined, name: owner?.name ?? 'Floor' }
+      })
+    : plan.rooms
+  for (const room of pieces) {
+    const fragments = !strict && existing.length ? remainingOutlines(room, existing) : [vertices(room)]
     const groups: Room[] = []
     for (const points of fragments) {
       const shape = fromPoints(points, room)
+      if (strict && !plan.manifolds!.some((m) => containsPoint(shape, m) && clearPoint(m, blocked)))
+        continue
       if (!valid([room, shape]) || !coverage([shape, ...blocked]).assigned) continue
       const limit = capacity - added.length - groups.length
       if (limit <= 0)
         throw Error('The plan would exceed the 250 shape limit. Reduce the number of groups.')
       groups.push(
         ...(options.split
-          ? partition({ ...plan, zones: [...kept, ...added] }, room, shape, blocked, limit)
+          ? partition({ ...plan, zones: [...kept, ...added] }, room, shape, blocked, limit, maxDepth)
           : [shape]),
       )
     }
@@ -148,4 +185,20 @@ export function suggestGroups(plan: Plan, options: GroupOptions) {
   const stats = coverage(shapes)
   const circuits = schedule(proposed, stats.usable)
   return { proposed, added, stats, circuits, existing }
+}
+
+// Tapered groups may need extra ports for disconnected scan lines. Keep
+// larger groups if that lets every new group connect to its own manifold.
+export function suggestGroups(plan: Plan, options: GroupOptions) {
+  const initial = generate(plan, options, 8)
+  if (!options.split || !requiresContact(plan)) return initial
+  const feasible = (result: typeof initial) =>
+    result.circuits.groups.every((r) => !result.added.includes(r.group) || (!!r.manifold && !r.warning))
+  if (feasible(initial)) return initial
+  for (const depth of [2, 1, 0]) {
+    const alternate = generate(plan, options, depth)
+    if (feasible(alternate) && alternate.stats.remaining <= initial.stats.remaining + 0.01)
+      return alternate
+  }
+  return initial
 }

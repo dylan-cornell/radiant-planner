@@ -9,7 +9,8 @@ const m1 = { id: 'm1', name: 'West', x: 120, y: 108, ports: 6, vertical: false }
 const m2 = { id: 'm2', name: 'East', x: 318, y: 60, ports: 6, vertical: true }
 const a = { ...living, id: 'a', kind: 'group', openings: [] }
 const b = { ...kitchen, id: 'b', kind: 'group', openings: [] }
-const setup = { ...sample, zones: [a, b], manifolds: [m1, m2] }
+// Remote fallback and remote pinned assignments require the rule to be off.
+const setup = { ...sample, requireContact: false, zones: [a, b], manifolds: [m1, m2] }
 const run = (p) => schedule(p, coverage(allShapes(p)).usable)
 test('floor area, spacing, paired travel and allowances determine port demand', () => {
   const result = estimate(360 * 144, defaults, 240)

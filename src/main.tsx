@@ -193,12 +193,15 @@ function App() {
     () => (plan.routing ? generateRoutes(circuits, plan.zones ?? [], plan.routing) : undefined),
     [plan, circuits],
   )
-  const routeAlert = routes?.some(
-    (r) =>
-      !r.loops.length ||
-      r.loops.some((l) => l.over || l.blocked || (manifolds.length > 0 && !l.port)) ||
-      r.loops.length !== r.row.count,
-  )
+  const contactIssue = circuits.groups.find((r) => r.contactError && r.group.id === id)
+  const routeAlert =
+    circuits.groups.some((r) => r.contactError) ||
+    routes?.some(
+      (r) =>
+        !r.loops.length ||
+        r.loops.some((l) => l.over || l.blocked || (manifolds.length > 0 && !l.port)) ||
+        r.loops.length !== r.row.count,
+    )
 
   function showPiping(nextId = '') {
     setLayer('piping')
@@ -653,6 +656,7 @@ function App() {
               add={() => changeTool('manifold')}
               remove={remove}
               notify={notify}
+              setContact={(requireContact) => commit({ ...plan, requireContact })}
               setDefaults={(pex) => commit({ ...plan, pex })}
               change={changeManifold}
               assign={(r, assignment) => patch(r, { assignment })}
@@ -793,6 +797,11 @@ function App() {
                         <div className="total">
                           Net heating area<strong>{area(stats.usable.get(id) ?? 0, units)}</strong>
                         </div>
+                        {contactIssue && (
+                          <p role="alert" className="contactIssue">
+                            {contactIssue.warning}
+                          </p>
+                        )}
                         <button className="convert pipingLink" onClick={() => showPiping(id)}>
                           <SlidersVertical size={16} />
                           PEX & manifold assignment
@@ -1010,9 +1019,9 @@ function App() {
               press Finish. Drag a square to move one corner, or a circle to move an edge.
             </p>
             <p>
-              <strong>Auto-generate groups</strong> fills uncovered areas by room. Choose the optional
-              split to target one estimated loop per group. Apply the preview and edit the groups in
-              Heating. One Undo restores your prior plan.
+              <strong>Auto-generate groups</strong> uses connected floor areas around each manifold.
+              Choose the optional split to target one estimated loop per group. Apply the preview and
+              edit the groups in Heating. One Undo restores your prior plan.
             </p>
             <p>
               <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a tapped
@@ -1020,10 +1029,10 @@ function App() {
               Keep-outs and extra clearance reduce available area. Group labels show net area.
             </p>
             <p>
-              Place a manifold before generating groups to include supply and return lengths. In Piping,
-              drag a manifold or tap a group to review assignments. Auto tries larger groups first and
-              chooses the shortest feasible connection with enough free ports. Set individual loop ports
-              to reserve them.
+              By default, each group must touch its manifold. Its center can sit on a shared edge or
+              corner, or inside the group. In Piping, change the rule, drag a manifold or tap a group to
+              review assignments. Auto tries larger groups first and chooses the shortest feasible
+              connection with enough free ports. Set individual loop ports to reserve them.
             </p>
             <p>
               Choose <strong>Routes</strong> after creating a group. Pick a spiral or serpentine pattern,
