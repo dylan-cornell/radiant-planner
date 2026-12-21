@@ -1,12 +1,38 @@
+import {
+  clearancePaths,
+  color,
+  coverage,
+  footprint,
+  inside,
+  labelPoint,
+  palette,
+  reshape,
+  vertices,
+} from './geometry.ts'
 import { useState, useLayoutEffect, useRef, useImperativeHandle } from 'react'
 import type { PointerEvent as PE, Ref } from 'react'
-import { Plus, Minus, Maximize, MousePointer2, Hand, SquarePlus, Ruler } from 'lucide-react'
-import { area, bottom, bounds, clamp, length, near, resize, right, valid } from './model.ts'
+import {
+  Plus,
+  Minus,
+  Maximize,
+  MousePointer2,
+  Hand,
+  SquarePlus,
+  Ruler,
+  Pentagon,
+  Flame,
+  Ban,
+  Undo2,
+  X,
+  Check,
+} from 'lucide-react'
+import { area, bottom, bounds, clamp, length, near, resize, right, problem } from './model.ts'
 import type { Room, Point, Units, Opening, Side } from './model.ts'
 
-export type Tool = 'select' | 'draw' | 'pan' | 'measure'
+export type Tool = 'polygon' | 'group' | 'keepout' | 'select' | 'draw' | 'pan' | 'measure'
 export type CanvasHandle = { fit: (rooms: Room[]) => void; exportSVG: () => string; cancel: () => void }
 type Props = {
+  heating: boolean
   rooms: Room[]
   selected?: Room
   select: (id: string) => void
@@ -23,7 +49,7 @@ type Props = {
 }
 type Camera = Point & { s: number }
 type Gesture = {
-  op: 'pan' | 'drag' | 'draw' | 'measure' | 'pinch'
+  op: 'trace' | 'pan' | 'drag' | 'draw' | 'measure' | 'pinch'
   start: Point
   cam: Camera
   room?: Room
@@ -94,7 +120,62 @@ function OpeningShape({
   )
 }
 type Down = (e: PE, r?: Room, h?: string) => void
+function coords(pts: Point[], cam: Camera) {
+  return pts
+    .map((p) => {
+      const v = project(p, cam)
+      return v.x + ',' + v.y
+    })
+    .join(' ')
+}
+function ShapeLabel({
+  r,
+  c,
+  units,
+  obstacles,
+  net,
+}: {
+  r: Room
+  c: Camera
+  units: Units
+  obstacles: Room[]
+  net?: number
+}) {
+  const w = r.w * c.s,
+    h = r.h * c.s
+  if (w < 54 || h < 35) return null
+  const pos = labelPoint(r, obstacles)
+  if (!pos) return null
+  const { x, y } = project(pos, c)
+  const font = clamp(w / 10, 10, r.kind ? 15 : 18)
+  const span = 2 * Math.min(pos.x - r.x, right(r) - pos.x) * c.s
+  const max = Math.max(3, Math.floor((span - 14) / (font * 0.62)))
+  const text = r.name.length > max ? r.name.slice(0, max - 1) + '…' : r.name
+  const full = h > 46 && span > 67
+  return (
+    <g
+      textAnchor="middle"
+      transform={'translate(' + x + ' ' + y + ')'}
+      pointerEvents="none"
+      stroke={r.kind ? '#fff' : '#f8fafc'}
+      strokeOpacity=".85"
+      strokeWidth="3"
+      paintOrder="stroke"
+    >
+      <text fontSize={font} y={full ? -2 : 4} fontWeight="640" fill={color(r)}>
+        {text}
+      </text>
+      {full && (
+        <text fontSize={clamp(w / 12, 10, 13)} y={clamp(w / 9, 13, 19)} fill="#47576a">
+          {area(net ?? footprint(r), units)}
+        </text>
+      )}
+    </g>
+  )
+}
 function PlanDrawing({
+  heating,
+  printing = false,
   rooms,
   sel,
   c,
@@ -105,6 +186,8 @@ function PlanDrawing({
   interactive = true,
 }: {
   rooms: Room[]
+  heating: boolean
+  printing?: boolean
   sel?: string
   c: Camera
   units: Units
@@ -116,15 +199,25 @@ function PlanDrawing({
   const s = c.s,
     stroke = clamp(4.5 * s, 4, 10)
   const boxes = rooms.map((r) => ({ r, ...project(r, c), w: r.w * s, h: r.h * s }))
+  const floors = boxes.filter((b) => !b.r.kind)
+  const zones = boxes
+    .filter((b) => b.r.kind)
+    .sort((a, b) => Number(a.r.kind === 'keepout') - Number(b.r.kind === 'keepout'))
+  const blocked = zones.map((b) => b.r).filter((r) => r.kind === 'keepout')
+  const hatch = printing ? 'print-stripes' : 'stripes'
+  const net = heating ? coverage(rooms).usable : undefined
   return (
     <>
-      {boxes.map(({ r, x, y, w, h }) => (
-        <rect
+      <defs>
+        <pattern id={hatch} patternUnits="userSpaceOnUse" width="8" height="8">
+          <rect width="8" height="8" fill="#ffe6e7" />
+          <path d="M-1 1L1 -1 M0 8L8 0 M7 9L9 7" stroke="#db717e" strokeWidth="1.35" />
+        </pattern>
+      </defs>
+      {floors.map(({ r }) => (
+        <polygon
           key={r.id}
-          x={x}
-          y={y}
-          width={w}
-          height={h}
+          points={coords(vertices(r), c)}
           fill={sel === r.id ? '#fff0e6' : '#f0f4f8'}
           fillOpacity=".83"
           stroke={ink}
@@ -132,30 +225,101 @@ function PlanDrawing({
           strokeLinejoin="round"
           data-room={r.name}
           className="room"
-          onPointerDown={(e) => onDown(e, r, 'move')}
+          onPointerDown={(e) => (heating ? onDown(e) : onDown(e, r, 'move'))}
         />
       ))}
-      {boxes.map(({ r, x, y, w, h }) => (
+      {floors.map(({ r, x, y, w, h }) => (
         <g key={r.id} transform={'translate(' + x + ' ' + y + ')'} pointerEvents="none">
           {r.openings.map((o, i) => (
             <OpeningShape key={i} o={o} w={w} h={h} scale={s} stroke={stroke} />
           ))}
-          {w > 49 && h > 38 && (
-            <g textAnchor="middle" transform={'translate(' + w / 2 + ' ' + h / 2 + ')'}>
-              <text fontSize={clamp(w / 9, 11, 18)} y="-2" fontWeight="620" fill={ink}>
-                {r.name.length > Math.floor((w / clamp(w / 9, 11, 18)) * 1.45)
-                  ? r.name.slice(0, Math.floor((w / clamp(w / 9, 11, 18)) * 1.45) - 1) + '…'
-                  : r.name}
-              </text>
-              <text fontSize={clamp(w / 11, 10, 14)} y={clamp(w / 9, 14, 20)} fill="#566779">
-                {area(r.w * r.h, units)}
-              </text>
-            </g>
-          )}
         </g>
       ))}
+      {zones.map(({ r }) => (
+        <g key={r.id} opacity={heating ? 1 : 0.32} pointerEvents={heating ? 'auto' : 'none'}>
+          {r.clearance
+            ? clearancePaths(r).map((path, i) => (
+                <polygon
+                  key={i}
+                  points={coords(path, c)}
+                  pointerEvents="none"
+                  fill={color(r)}
+                  fillOpacity=".09"
+                  stroke={color(r)}
+                  strokeWidth="1.3"
+                  strokeDasharray="5 4"
+                />
+              ))
+            : null}
+          <polygon
+            data-zone={r.name}
+            points={coords(vertices(r), c)}
+            fill={r.kind === 'keepout' ? 'url(#' + hatch + ')' : color(r)}
+            fillOpacity={r.kind === 'keepout' ? 1 : 0.18}
+            stroke={color(r)}
+            strokeLinejoin="round"
+            strokeWidth="2.5"
+            className="room"
+            onPointerDown={(e) => onDown(e, r, 'move')}
+          />
+        </g>
+      ))}
+      {(!heating || !zones.length) &&
+        floors.map(({ r }) => <ShapeLabel key={r.id} r={r} c={c} units={units} obstacles={[]} />)}
+      {heating &&
+        zones.map(({ r }) => (
+          <ShapeLabel
+            key={r.id}
+            r={r}
+            c={c}
+            units={units}
+            obstacles={r.kind === 'group' ? blocked : []}
+            net={net?.get(r.id)}
+          />
+        ))}
       {dims &&
-        boxes.map(({ r, x, y, w, h }) => {
+        floors.map(({ r, x, y, w, h }) => {
+          if (r.points) {
+            const pts = vertices(r)
+            return (
+              <g key={r.id} pointerEvents="none">
+                {pts.map((a, i) => {
+                  const b = pts[(i + 1) % pts.length],
+                    p = mid(project(a, c), project(b, c)),
+                    len = distance(a, b)
+                  if (len * s < 69) return null
+                  const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
+                  return (
+                    <g
+                      key={i}
+                      transform={
+                        'translate(' +
+                        p.x +
+                        ' ' +
+                        p.y +
+                        ') rotate(' +
+                        (Math.abs(angle) > 90 ? angle + 180 : angle) +
+                        ')'
+                      }
+                    >
+                      <text
+                        y="-13"
+                        textAnchor="middle"
+                        fontSize="12"
+                        fontWeight="550"
+                        fill="#47576a"
+                        stroke="#f8fafc"
+                        strokeWidth="4"
+                        paintOrder="stroke"
+                      >
+                        {length(len, units)}
+                      </text>
+                    </g>
+                  )
+                })}
+              </g>
+            )
+          }
           const compact = s < 1
           function dim(side: Side, start: number, d: number, size: number) {
             const v = side === 'e' || side === 'w'
@@ -225,6 +389,8 @@ function PlanDrawing({
           const free = (side: Side) =>
             !rooms.some(
               (b) =>
+                !b.kind &&
+                !b.points &&
                 b !== r &&
                 (side === 'n' || side === 's'
                   ? near(side === 'n' ? bottom(b) : b.y, side === 'n' ? r.y : bottom(r)) &&
@@ -242,7 +408,62 @@ function PlanDrawing({
           )
         })}
       {boxes
-        .filter((b) => b.r.id === sel)
+        .filter((b) => b.r.id === sel && b.r.points)
+        .map(({ r }) => {
+          const pts = vertices(r).map((p) => project(p, c))
+          return (
+            <g key={r.id}>
+              <polygon
+                fill="none"
+                stroke={orange}
+                strokeWidth="3"
+                points={coords(vertices(r), c)}
+                pointerEvents="none"
+              />
+              {pts.map((p, i) => {
+                const end = pts[(i + 1) % pts.length],
+                  m = mid(p, end)
+                return (
+                  <g key={i} cursor="move" onPointerDown={(e) => onDown(e, r, 'edge' + i)}>
+                    <line
+                      x1={p.x}
+                      y1={p.y}
+                      x2={end.x}
+                      y2={end.y}
+                      stroke="transparent"
+                      strokeWidth="18"
+                    />
+                    {distance(p, end) > 40 && (
+                      <circle cx={m.x} cy={m.y} r="4.5" fill="white" stroke={orange} strokeWidth="2" />
+                    )}
+                  </g>
+                )
+              })}
+              {pts.map((p, i) => (
+                <g
+                  key={i}
+                  cursor="move"
+                  data-vertex={i}
+                  onPointerDown={(e) => onDown(e, r, 'vertex' + i)}
+                >
+                  <circle cx={p.x} cy={p.y} r="13" fill="transparent" />
+                  <rect
+                    x={p.x - 5}
+                    y={p.y - 5}
+                    width="10"
+                    height="10"
+                    rx="2"
+                    fill="white"
+                    stroke={orange}
+                    strokeWidth="2.4"
+                  />
+                </g>
+              ))}
+            </g>
+          )
+        })}
+      {boxes
+        .filter((b) => b.r.id === sel && !b.r.points)
         .map(({ r, x, y, w, h }) => (
           <g key={r.id} transform={'translate(' + x + ' ' + y + ')'}>
             <rect
@@ -258,8 +479,8 @@ function PlanDrawing({
                 v = dir === 'e' || dir === 'w'
               const a = dir.includes('e') ? w : dir.includes('w') ? 0 : w / 2,
                 b = dir.includes('s') ? h : dir.includes('n') ? 0 : h / 2
-              const width = cor ? 26 : v ? 22 : w,
-                height = cor ? 26 : v ? h : 22
+              const width = cor ? Math.min(26, w * 0.65) : v ? Math.min(22, w * 0.55) : w,
+                height = cor ? Math.min(26, h * 0.65) : v ? h : Math.min(22, h * 0.55)
               return (
                 <g
                   key={dir}
@@ -299,6 +520,7 @@ function PlanDrawing({
 }
 
 export function Canvas({
+  heating,
   rooms,
   selected,
   select,
@@ -313,6 +535,38 @@ export function Canvas({
   notify,
   ref,
 }: Props) {
+  const [trace, setTrace] = useState<Point[]>([])
+  const [cursor, aim] = useState<Point>()
+  const tracing = tool === 'polygon' || tool === 'group' || tool === 'keepout'
+  const kind = tool === 'group' || tool === 'keepout' ? tool : undefined
+  function newShape(): Room {
+    const count = rooms.filter((r) => r.kind === kind).length
+    const base = kind === 'group' ? 'Group' : kind === 'keepout' ? 'Keep-out' : 'Room'
+    let num = count + 1
+    while (rooms.some((r) => r.name === base + ' ' + num)) num++
+    return {
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+      id: '',
+      kind,
+      name: base + ' ' + num,
+      openings: [],
+      color: kind === 'group' ? count % palette.length : undefined,
+    }
+  }
+  function finish() {
+    if (trace.length < 3) return
+    const shape = reshape(newShape(), trace),
+      next = [...rooms, shape]
+    const error = problem(next)
+    if (error) return notify(error)
+    shape.id = crypto.randomUUID()
+    update(next)
+    select(shape.id)
+    setTool('select')
+  }
   const stage = useRef<SVGSVGElement>(null),
     drawing = useRef<SVGSVGElement>(null)
   const [cam, setCam] = useState<Camera>({ x: 0, y: 0, s: 1 }),
@@ -331,6 +585,8 @@ export function Canvas({
     setBox({ w, h })
   }
   function cancel() {
+    setTrace([])
+    aim(undefined)
     current.current = undefined
     points.current.clear()
     draft.current = undefined
@@ -383,11 +639,11 @@ export function Canvas({
     return {
       x: axis(
         p.x,
-        others.flatMap((r) => [r.x, right(r)]),
+        others.flatMap((r) => vertices(r).map((p) => p.x)),
       ),
       y: axis(
         p.y,
-        others.flatMap((r) => [r.y, bottom(r)]),
+        others.flatMap((r) => vertices(r).map((p) => p.y)),
       ),
     }
   }
@@ -406,7 +662,16 @@ export function Canvas({
       setLine(undefined)
       return
     }
-    const op = e.button === 1 ? 'pan' : tool === 'select' ? (r ? 'drag' : 'pan') : tool
+    const op: Gesture['op'] =
+      e.button === 1
+        ? 'pan'
+        : tool === 'select'
+          ? r
+            ? 'drag'
+            : 'pan'
+          : tool === 'polygon' || tool === 'group' || tool === 'keepout'
+            ? 'trace'
+            : tool
     if (tool === 'select' && r) select(r.id)
     if (op === 'measure') setLine(undefined)
     current.current = { op, cam, start: p, room: r, handle }
@@ -414,7 +679,10 @@ export function Canvas({
   function move(e: PE) {
     const g = current.current,
       map = points.current
-    if (!g || !map.has(e.pointerId)) return
+    if (!g || !map.has(e.pointerId)) {
+      if (tracing && trace.length && e.pointerType === 'mouse') aim(align(world(pixel(e), cam)))
+      return
+    }
     const p = pixel(e)
     map.set(e.pointerId, p)
     if (g.op === 'pinch') {
@@ -435,18 +703,20 @@ export function Canvas({
       setLine([a, b])
       return
     }
+    if (g.op === 'trace' && (trace.length || tool === 'polygon')) {
+      aim(b)
+      return
+    }
     let next: Room[]
-    if (g.op === 'draw') {
+    if (g.op === 'draw' || g.op === 'trace') {
       next = [
         ...rooms,
         {
+          ...newShape(),
           x: Math.min(a.x, b.x),
           y: Math.min(a.y, b.y),
           w: Math.abs(b.x - a.x),
           h: Math.abs(b.y - a.y),
-          id: '',
-          name: 'Room ' + (rooms.length + 1),
-          openings: [],
         },
       ]
     } else {
@@ -457,7 +727,26 @@ export function Canvas({
       const end = align({ x: x + dx / g.cam.s, y: y + dy / g.cam.s }, r)
       if (handle === 'move') {
         const moved = { ...r, ...end }
-        next = rooms.map((room) => (room === r ? moved : room))
+        next = rooms.map((room) => {
+          if (room === r) return moved
+          if (!r.kind && room.kind && inside(room, [r]))
+            return { ...room, x: room.x + end.x - r.x, y: room.y + end.y - r.y }
+          return room
+        })
+      } else if (handle.startsWith('vertex') || handle.startsWith('edge')) {
+        const pts = vertices(r),
+          i = Number(handle.replace(/[^0-9]/g, '')),
+          j = (i + 1) % pts.length
+        const a = pts[i],
+          b = pts[j],
+          q = align({ x: a.x + dx / g.cam.s, y: a.y + dy / g.cam.s }, r)
+        if (handle.startsWith('edge')) {
+          const vx = b.x - a.x,
+            vy = b.y - a.y
+          const f = ((q.x - a.x) * vy - (q.y - a.y) * vx) / (vx * vx + vy * vy)
+          for (const k of [i, j]) pts[k] = { x: pts[k].x + vy * f, y: pts[k].y - vx * f }
+        } else pts[i] = q
+        next = rooms.map((room) => (room === r ? reshape(r, pts) : room))
       } else next = resize(rooms, r, handle, end.x - x, end.y - y)
     }
     draft.current = next
@@ -469,15 +758,24 @@ export function Canvas({
     if (points.current.size) return
     const next = draft.current
     if (next) {
-      if (valid(next) && next.length <= 250) {
-        if (g.op === 'draw') {
+      const error = problem(next)
+      if (!error) {
+        if (g.op === 'draw' || g.op === 'trace') {
           const id = crypto.randomUUID()
           next[next.length - 1].id = id
           select(id)
           setTool('select')
         }
         update(next)
-      } else notify('Rooms must be at least 1 ft wide and cannot overlap.')
+      } else notify(error)
+    } else if (g.op === 'trace') {
+      const v = align(world(pixel(e), cam))
+      if (trace.length >= 3 && distance(v, trace[0]) * cam.s < 9) finish()
+      else if (trace.length === 128) notify('Finish this shape before adding more corners.')
+      else if (!trace.length || distance(v, trace[trace.length - 1]) > 0.001) {
+        setTrace([...trace, v])
+        aim(undefined)
+      }
     } else if (g.op === 'draw') notify('Drag across an empty part of the grid to draw a room.')
     else if (tool === 'select' && !g.room && distance(g.start, pixel(e)) < 3) select('')
     current.current = undefined
@@ -487,7 +785,7 @@ export function Canvas({
   const show = preview?.every((r) => r.w > 0 && r.h > 0) ? preview : rooms
   const grid = step * cam.s
   const minor = grid * Math.pow(4, Math.max(0, Math.ceil(Math.log(8 / grid) / Math.log(4))))
-  const invalid = preview && !valid(preview)
+  const invalid = preview && problem(preview)
   const guide = line?.map((p) => project(p, cam))
   const svgView = fitView(rooms, 1400, 1000)
   return (
@@ -526,7 +824,10 @@ export function Canvas({
         <g className={invalid ? 'invalid' : ''}>
           <PlanDrawing
             rooms={show}
-            sel={tool === 'select' ? selected?.id : preview && tool === 'draw' ? '' : undefined}
+            heating={heating}
+            sel={
+              tool === 'select' ? selected?.id : preview && (tool === 'draw' || tracing) ? '' : undefined
+            }
             c={cam}
             units={units}
             dims={dimensions}
@@ -535,6 +836,30 @@ export function Canvas({
             interactive={tool === 'select' && !points.current.size}
           />
         </g>
+        {trace.length > 0 && (
+          <g pointerEvents="none">
+            <polygon
+              points={coords(cursor ? [...trace, cursor] : trace, cam)}
+              fill={color(newShape())}
+              fillOpacity=".14"
+              stroke={orange}
+              strokeWidth="2"
+              strokeDasharray="5 4"
+            />
+            <polyline points={coords(trace, cam)} stroke={orange} strokeWidth="3" fill="none" />
+            {trace.map((p, i) => (
+              <circle
+                key={i}
+                r={i ? 4 : 7}
+                fill="white"
+                stroke={orange}
+                strokeWidth="2.5"
+                cx={project(p, cam).x}
+                cy={project(p, cam).y}
+              />
+            ))}
+          </g>
+        )}
         {guide && line && tool === 'measure' && (
           <g pointerEvents="none">
             <line
@@ -567,6 +892,9 @@ export function Canvas({
             ['select', MousePointer2, 'Select', 'V'],
             ['pan', Hand, 'Pan', 'H'],
             ['draw', SquarePlus, 'Room', 'R'],
+            ['polygon', Pentagon, 'Polygon', 'P'],
+            ['group', Flame, 'Group', 'G'],
+            ['keepout', Ban, 'Keep-out', 'K'],
             ['measure', Ruler, 'Measure', 'M'],
           ] as const
         ).map(([name, Icon, label, key]) => (
@@ -585,7 +913,36 @@ export function Canvas({
           </button>
         ))}
       </div>
-      {!rooms.length && !preview && (
+      {tracing && (
+        <div className="trace float">
+          {trace.length ? (
+            <>
+              <button
+                title="Undo corner"
+                onClick={() => {
+                  setTrace(trace.slice(0, -1))
+                  aim(undefined)
+                }}
+              >
+                <Undo2 />
+              </button>
+              <span>
+                {trace.length} {trace.length === 1 ? 'corner' : 'corners'}
+              </span>
+              <button className="primary" disabled={trace.length < 3} onClick={finish}>
+                <Check />
+                Finish
+              </button>
+            </>
+          ) : (
+            <span>{kind ? 'Drag a rectangle or tap corners' : 'Tap corners to outline a room'}</span>
+          )}
+          <button title="Cancel drawing" onClick={() => setTool('select')}>
+            <X />
+          </button>
+        </div>
+      )}
+      {!tracing && !rooms.length && !preview && (
         <div className="empty">Drag on the grid with the Room tool to begin</div>
       )}
       <div className="zoom float">
@@ -614,6 +971,8 @@ export function Canvas({
         <rect width="1400" height="1000" fill="white" />
         <PlanDrawing
           rooms={rooms}
+          heating={rooms.some((r) => r.kind)}
+          printing
           c={svgView}
           units={units}
           dims={true}

@@ -1,6 +1,9 @@
+import { color, coverage, footprint, perimeter, palette, typeName } from './geometry.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  Flame,
+  Ban,
   ChevronDown,
   Undo2,
   Redo2,
@@ -37,7 +40,19 @@ import '@fontsource-variable/inter/index.css'
 import './style.css'
 import { Canvas } from './Canvas.tsx'
 import type { CanvasHandle, Tool } from './Canvas.tsx'
-import { sample, blank, valid, resize, readPlan, length, parseLength, area, near } from './model.ts'
+import {
+  sample,
+  blank,
+  valid,
+  problem,
+  allShapes,
+  resize,
+  readPlan,
+  length,
+  parseLength,
+  area,
+  near,
+} from './model.ts'
 import type { Plan, Room, Units, Side, Opening } from './model.ts'
 
 const storage = 'radiant-planner/v1'
@@ -134,15 +149,39 @@ function App() {
   const canvas = useRef<CanvasHandle>(null),
     timer = useRef<number>(0),
     upload = useRef<HTMLInputElement>(null)
+  const sheet = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const node = sheet.current!
+    // A tap after a canvas drag may lose its synthetic click. Handle touch
+    // directly and suppress click-through to the newly opened controls.
+    function show(e: TouchEvent) {
+      e.preventDefault()
+      setOpen(true)
+    }
+    node.addEventListener('touchend', show, { passive: false })
+    return () => node.removeEventListener('touchend', show)
+  }, [])
   const dialog = useRef<HTMLDialogElement>(null)
-  const rooms = plan.rooms,
+  const [heating, setHeating] = useState(false)
+  const rooms = allShapes(plan),
     selected = rooms.find((r) => r.id === id)
   const step = (units === 'ft' ? 6 : 0.1 / 0.0254) * size
   const total = area(
-    rooms.reduce((a, r) => a + r.w * r.h, 0),
+    plan.rooms.reduce((n, r) => n + footprint(r), 0),
     units,
   )
+  const stats = coverage(rooms)
+  const list = heating ? (plan.zones ?? []) : plan.rooms
   const changeTool = (v: Tool) => {
+    if (v === 'keepout' || v === 'group') {
+      if (!plan.rooms.length) return notify('Draw a room before adding a heating group or keep-out.')
+      setHeating(true)
+      select('')
+    }
+    if (v === 'polygon' || v === 'draw') {
+      setHeating(false)
+      select('')
+    }
     canvas.current?.cancel()
     setTool(v)
     setOpen(false)
@@ -172,13 +211,14 @@ function App() {
     setPlan(next)
   }
   function update(list: Room[]) {
-    commit({ ...plan, rooms: list })
+    commit({ ...plan, rooms: list.filter((r) => !r.kind), zones: list.filter((r) => r.kind) })
   }
   function patch(r: Room, data: Partial<Room>) {
     update(rooms.map((b) => (b === r ? { ...b, ...data } : b)))
   }
   function load(p: Plan) {
     commit(p)
+    setHeating(false)
     select(p.rooms[0]?.id || '')
     changeTool(p.rooms.length ? 'select' : 'draw')
     canvas.current?.fit(p.rooms)
@@ -196,25 +236,33 @@ function App() {
       future([...after, plan])
       past(before.slice(0, -1))
     }
-    if (!p.rooms.some((r) => r.id === id)) select(p.rooms[0]?.id || '')
+    if (!allShapes(p).some((r) => r.id === id)) select((heating ? p.zones : p.rooms)?.[0]?.id || '')
     setPlan(p)
   }
   function remove() {
     if (!selected) return
-    update(rooms.filter((r) => r !== selected))
+    const next = rooms.filter((r) => r !== selected)
+    if (problem(next))
+      return notify('Move or remove the heating groups and keep-outs in this room first.')
+    update(next)
     select('')
     setOpen(false)
-    notify('Room removed. Use Undo to restore it.')
+    notify(typeName(selected) + ' removed. Use Undo to restore it.')
   }
   function edit(roomId: string, field: 'w' | 'h') {
+    setHeating(false)
     select(roomId)
     setOpen(true)
     requestAnimationFrame(() => document.getElementById(field)?.focus())
   }
   function dimension(r: Room, field: 'w' | 'h', input: string) {
     const n = parseLength(input, units)
-    if (!Number.isFinite(n) || n < 12 || n > 12000)
-      return notify('Enter a length between 1 and 1,000 ft or its metric equivalent.')
+    if (!Number.isFinite(n) || n < (r.kind ? 1 : 12) || n > 12000)
+      return notify(
+        r.kind
+          ? 'Enter a zone dimension between 1 inch and 1,000 ft.'
+          : 'Enter a length between 1 and 1,000 ft.',
+      )
     if (near(n, r[field])) return
     const handle = field === 'w' ? ['e', 'w'] : ['s', 'n']
     for (const linked of [true, false])
@@ -227,7 +275,30 @@ function App() {
           return
         }
       }
-    notify('That dimension would overlap another room. Move it first.')
+    notify('That dimension conflicts with another shape or the floor boundary.')
+  }
+  function groupFrom(r: Room) {
+    const group: Room = {
+      ...r,
+      kind: 'group',
+      id: crypto.randomUUID(),
+      name: r.name + ' group',
+      color: rooms.filter((b) => b.kind === 'group').length % palette.length,
+      openings: [],
+    }
+    const next = [...rooms, group],
+      error = problem(next)
+    if (error) return notify(error)
+    update(next)
+    setHeating(true)
+    select(group.id)
+    changeTool('select')
+  }
+  function switchLayer(toHeating: boolean) {
+    canvas.current?.cancel()
+    setTool('select')
+    setHeating(toHeating)
+    select((toHeating ? plan.zones : plan.rooms)?.[0]?.id || '')
   }
   function addRoom() {
     changeTool('draw')
@@ -263,6 +334,9 @@ function App() {
       if (k === 'delete' || k === 'backspace') remove()
       if (k === 'f') canvas.current?.fit(rooms)
       if (k === 'r') addRoom()
+      if (k === 'p') changeTool('polygon')
+      if (k === 'g') changeTool('group')
+      if (k === 'k') changeTool('keepout')
       if (k === 'h') changeTool('pan')
       if (k === 'm') changeTool('measure')
       if (k === 'v') changeTool('select')
@@ -345,7 +419,7 @@ function App() {
               e.target.value = ''
               if (f)
                 try {
-                  if (f.size > 2000000) throw Error()
+                  if (f.size > 5000000) throw Error()
                   load(readPlan(JSON.parse(await f.text())))
                 } catch {
                   notify('Could not read this file. Open a valid .radiant plan.')
@@ -397,6 +471,7 @@ function App() {
       <main>
         <Canvas
           ref={canvas}
+          heating={heating}
           rooms={rooms}
           selected={selected}
           select={select}
@@ -410,56 +485,118 @@ function App() {
           edit={edit}
           notify={notify}
         />
-        <button className="sheetToggle" onClick={() => setOpen(true)}>
+        <button className="sheetToggle" ref={sheet} onClick={() => setOpen(true)}>
           <PanelRight />
-          <strong>{selected?.name || 'Rooms'}</strong>
-          <span>{selected ? area(selected.w * selected.h, units) : total}</span>
+          <strong>{selected?.name || (heating ? 'Heating' : 'Rooms')}</strong>
+          <span>{selected ? area(footprint(selected), units) : total}</span>
           <ChevronUp />
         </button>
         {open && <div className="shade" onClick={() => setOpen(false)} />}
         <aside className={open ? 'visible' : ''}>
+          <div className="layerTabs">
+            <button aria-pressed={!heating} onClick={() => switchLayer(false)}>
+              <Layers size={16} />
+              Floor plan
+            </button>
+            <button aria-pressed={heating} onClick={() => switchLayer(true)}>
+              <Flame size={16} />
+              Heating
+            </button>
+          </div>
           <section className="rooms">
             <div className="heading">
-              <Layers />
-              <h2>Rooms</h2>
-              <b>{rooms.length}</b>
+              <h2>{heating ? 'Heating zones' : 'Rooms'}</h2>
+              <b>{list.length}</b>
               <div className="spacer" />
-              <button className="add" onClick={addRoom}>
-                <Plus size={16} />
-                Add room
-              </button>
+              {heating ? (
+                <button className="add" onClick={() => changeTool('group')}>
+                  <Plus size={16} />
+                  Add group
+                </button>
+              ) : (
+                <button className="add" onClick={addRoom}>
+                  <Plus size={16} />
+                  Add room
+                </button>
+              )}
               <button className="close" onClick={() => setOpen(false)}>
                 <X />
               </button>
             </div>
             <div className="roomList">
-              {rooms.map((r) => (
+              {heating && !list.length && (
+                <p>
+                  Choose Group or Keep-out to draw inside the floor. Drag a rectangle or tap each corner
+                  of a custom shape.
+                </p>
+              )}
+              {list.map((r) => (
                 <button
                   className="row"
                   aria-pressed={id === r.id}
                   key={r.id}
                   onClick={() => {
+                    canvas.current?.cancel()
                     select(r.id)
                     setTool('select')
                   }}
                 >
-                  <RoomIcon name={r.name} />
+                  {r.kind === 'group' ? (
+                    <Flame style={{ color: color(r) }} />
+                  ) : r.kind === 'keepout' ? (
+                    <Ban style={{ color: color(r) }} />
+                  ) : (
+                    <RoomIcon name={r.name} />
+                  )}
                   <span>{r.name}</span>
-                  <small>{area(r.w * r.h, units)}</small>
+                  <small>
+                    {area(r.kind === 'group' ? stats.usable.get(r.id)! : footprint(r), units)}
+                  </small>
                 </button>
               ))}
             </div>
-            <div className="total">
-              Total floor area<strong>{total}</strong>
-            </div>
+            {heating ? (
+              <div className="coverage">
+                <button className="add" onClick={() => changeTool('keepout')}>
+                  <Plus size={16} />
+                  Add keep-out
+                </button>
+                <div className="total">
+                  Available to heat<strong>{area(stats.available, units)}</strong>
+                </div>
+                <div className="total">
+                  In groups<strong>{area(stats.assigned, units)}</strong>
+                </div>
+                <div className="total">
+                  Unassigned<strong>{area(stats.remaining, units)}</strong>
+                </div>
+                <div className="meter">
+                  <div
+                    style={{
+                      width: Math.min(100, (stats.assigned / (stats.available || 1)) * 100) + '%',
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="total">
+                Total floor area<strong>{total}</strong>
+              </div>
+            )}
           </section>
           <section className="properties">
             <div className="heading">
               <Scaling />
-              <h2>Room properties</h2>
+              <h2>
+                {selected
+                  ? typeName(selected) + ' properties'
+                  : heating
+                    ? 'Zone properties'
+                    : 'Room properties'}
+              </h2>
               <div className="spacer" />
               {selected && (
-                <button title="Delete room" onClick={remove}>
+                <button title={'Delete ' + typeName(selected).toLowerCase()} onClick={remove}>
                   <Trash2 size={17} />
                 </button>
               )}
@@ -467,7 +604,7 @@ function App() {
             {selected ? (
               <div key={id}>
                 <Field
-                  label="Room name"
+                  label={typeName(selected) + ' name'}
                   value={selected.name}
                   apply={(v) => v && patch(selected, { name: v })}
                 />
@@ -489,72 +626,118 @@ function App() {
                 </div>
                 <div className="stats">
                   <div>
-                    Area<strong>{area(selected.w * selected.h, units)}</strong>
+                    Area<strong>{area(footprint(selected), units)}</strong>
                   </div>
                   <div>
-                    Perimeter<strong>{length(2 * (selected.w + selected.h), units)}</strong>
+                    Perimeter<strong>{length(perimeter(selected), units)}</strong>
                   </div>
                 </div>
-                <details>
-                  <summary>
-                    <DoorOpen size={17} />
-                    Doors & windows <b>{selected.openings.length}</b>
-                    <ChevronDown size={16} />
-                  </summary>
-                  {selected.openings.map((o, i) => (
-                    <div className="opening" key={i}>
-                      {o.kind === 'door' ? <DoorOpen /> : <RectangleHorizontal />}
-                      {o.side.toUpperCase()} · {o.kind}{' '}
-                      <button
-                        title="Remove opening"
-                        onClick={() =>
-                          patch(selected, { openings: selected.openings.filter((_, j) => i !== j) })
-                        }
+                {selected.points && (
+                  <p>{selected.points.length} corners · Width and length scale the whole outline.</p>
+                )}
+                {selected.kind === 'group' && (
+                  <>
+                    <div className="total">
+                      Net heating area<strong>{area(stats.usable.get(id) ?? 0, units)}</strong>
+                    </div>
+                    <div className="swatches">
+                      {palette.map((c, i) => (
+                        <button
+                          key={c}
+                          aria-label={'Group color ' + (i + 1)}
+                          aria-pressed={color(selected) === c}
+                          style={{ background: c }}
+                          onClick={() => patch(selected, { color: i })}
+                        >
+                          {color(selected) === c && <Check />}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {selected.kind === 'keepout' && (
+                  <div className="clearance">
+                    <Field
+                      label="Extra clearance"
+                      value={length(selected.clearance ?? 0, units)}
+                      apply={(v) => {
+                        const n = parseLength(v, units)
+                        if (!Number.isFinite(n) || n < 0 || n > 1200)
+                          return notify('Enter a clearance from zero to 100 ft.')
+                        patch(selected, { clearance: n })
+                      }}
+                    />
+                    <p>The dashed boundary excludes additional floor area around this shape.</p>
+                  </div>
+                )}
+                {!selected.kind && (
+                  <button className="convert" onClick={() => groupFrom(selected)}>
+                    <Flame size={16} />
+                    Create group from room
+                  </button>
+                )}
+                {!selected.kind && !selected.points && (
+                  <details>
+                    <summary>
+                      <DoorOpen size={17} />
+                      Doors & windows <b>{selected.openings.length}</b>
+                      <ChevronDown size={16} />
+                    </summary>
+                    {selected.openings.map((o, i) => (
+                      <div className="opening" key={i}>
+                        {o.kind === 'door' ? <DoorOpen /> : <RectangleHorizontal />}
+                        {o.side.toUpperCase()} · {o.kind}{' '}
+                        <button
+                          title="Remove opening"
+                          onClick={() =>
+                            patch(selected, { openings: selected.openings.filter((_, j) => i !== j) })
+                          }
+                        >
+                          <X />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="opening">
+                      <select
+                        aria-label="Side"
+                        value={side}
+                        onChange={(e) => setSide(e.target.value as Side)}
                       >
-                        <X />
+                        <option value="n">Top</option>
+                        <option value="s">Bottom</option>
+                        <option value="w">Left</option>
+                        <option value="e">Right</option>
+                      </select>
+                      <select
+                        aria-label="Type"
+                        value={kind}
+                        onChange={(e) => setKind(e.target.value as Opening['kind'])}
+                      >
+                        <option value="window">Window</option>
+                        <option value="door">Door</option>
+                      </select>
+                      <button
+                        title="Add opening"
+                        onClick={() => {
+                          if (selected.openings.some((o) => o.side === side))
+                            return notify('Remove the existing symbol on this wall first.')
+                          patch(selected, {
+                            openings: [
+                              ...selected.openings,
+                              { kind, side, width: kind === 'door' ? 36 : 54, fraction: 0.5 },
+                            ],
+                          })
+                        }}
+                      >
+                        <Plus />
                       </button>
                     </div>
-                  ))}
-                  <div className="opening">
-                    <select
-                      aria-label="Side"
-                      value={side}
-                      onChange={(e) => setSide(e.target.value as Side)}
-                    >
-                      <option value="n">Top</option>
-                      <option value="s">Bottom</option>
-                      <option value="w">Left</option>
-                      <option value="e">Right</option>
-                    </select>
-                    <select
-                      aria-label="Type"
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value as Opening['kind'])}
-                    >
-                      <option value="window">Window</option>
-                      <option value="door">Door</option>
-                    </select>
-                    <button
-                      title="Add opening"
-                      onClick={() => {
-                        if (selected.openings.some((o) => o.side === side))
-                          return notify('Remove the existing symbol on this wall first.')
-                        patch(selected, {
-                          openings: [
-                            ...selected.openings,
-                            { kind, side, width: kind === 'door' ? 36 : 54, fraction: 0.5 },
-                          ],
-                        })
-                      }}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
-                  <p>Symbols are schematic. They do not affect floor area.</p>
-                </details>
+                    <p>Symbols are schematic. They do not affect floor area.</p>
+                  </details>
+                )}
               </div>
             ) : (
-              <p>Select a room on the plan to edit its dimensions.</p>
+              <p>Select a shape to edit its dimensions.</p>
             )}
           </section>
           <button className="mobileHelp" onClick={() => setModal('Editor help')}>
@@ -626,12 +809,22 @@ function App() {
               zoom.
             </p>
             <p>
+              <strong>Polygon</strong> draws a custom room. Tap corners and finish at the first point or
+              press Finish. Drag a square to move one corner, or a circle to move an edge.
+            </p>
+            <p>
+              <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a tapped
+              polygon. Switch between Floor plan and Heating in the side panel to edit each layer.
+              Keep-outs and extra clearance reduce available area. Group labels show net area.
+            </p>
+            <p>
               Use V for select, H for pan, R for room, M for measure and F to fit the plan. Esc exits the
               current tool.
             </p>
             <p>
               Your last plan is saved in this browser. Export a project file to keep a backup before
-              switching projects. This version edits floor plans only.
+              switching projects. This version covers floor geometry and zoning. Piping routes are not
+              yet available.
             </p>
           </>
         ) : (

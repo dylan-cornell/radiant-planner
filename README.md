@@ -4,15 +4,24 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.1 · Floor plan editor** — Start with the three-room sample or use the plan-name menu to create a blank plan. Heating groups, manifolds and automatic PEX routing are planned for later versions.
+**v0.2 · Floor plans and heating zones** — Start with the three-room sample, open an existing v0.1 project, or create a blank plan from the plan-name menu. Manifolds and automatic PEX routing are planned for later releases.
+
+## Designing a heating area
+
+1. Use **Room** for rectangles or **Polygon** for angled and irregular rooms. Tap the corners in order. Press **Finish** or tap the starting point to close the shape. Drag a square to move one corner or a round handle to shift an edge. Width and length scale the entire outline.
+2. Choose **Create group from room** in room properties, or draw a **Group** across any part of the floor. Drag to create a rectangle, or tap to trace a polygon. Groups can cross shared walls and touch one another. They cannot overlap.
+3. Use **Keep-out** the same way to exclude an island, fixture or other obstacle. Set extra clearance in its properties. A dashed line shows the clearance. Overlapping exclusions count once, and only the portion of clearance inside the floor is subtracted.
+4. Switch between **Floor plan** and **Heating** in the side panel to edit each layer. On phones, tap the bar at the bottom of the drawing. Heating shows available area, area assigned to groups after exclusions and the remaining unassigned area. All are geometric measurements.
+
+Moving a room carries zones fully inside it. Resizing walls keeps zones in place, so adjust a zone first if it would extend outside the floor. Rectangular rooms support schematic openings. Polygon rooms use straight segments with up to 128 corners. A plan can contain up to 250 shapes.
 
 ## Using the editor
 
-- Choose **Room** and drag on empty grid space to draw a rectangle. Select it and drag a wall or corner to resize it. Shared walls also adjust adjoining rooms. Drag the center to move the room. Rooms cannot overlap.
+- Choose **Room** and drag on empty grid space to draw a rectangle. Select it and drag a wall or corner to resize it. Shared walls between rectangles also adjust adjoining rectangles. Drag the center to move the room. Rooms cannot overlap.
 - Tap a dimension or use **Room properties**. On smaller screens, tap the bottom room bar to open the panel. In imperial mode, enter decimal feet, feet and inches such as `12' 6.5"`, or total inches such as `150"`. Metric entries are in meters.
 - Scroll or pinch to zoom. Drag empty space to pan. Use **Measure** to check the distance between two points. Door and window symbols are schematic.
 - The browser saves one working plan locally. Use **Export → Project file** before switching plans or clearing site data. Open the file from the plan-name menu. SVG exports are dimensioned illustrations, not construction drawings.
-- Keyboard shortcuts include V for select, H for pan, R for room, M for measure, F to fit the view, Ctrl/Cmd Z to undo and Ctrl/Cmd Shift Z to redo.
+- Keyboard shortcuts include V for select, H for pan, R for room, P for polygon, G for group, K for keep-out, M for measure, F to fit the view, Ctrl/Cmd Z to undo and Ctrl/Cmd Shift Z to redo.
 
 ## Development
 
@@ -45,7 +54,7 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 
 Measure each continuous loop from supply to return, including both runs to the manifold. Flag impossible layouts and explain which constraints conflict. Verify heating loads, flow rates, pressure drops and manufacturer limits separately before installation.
 
-The editor uses React, TypeScript, Vite and SVG. Plan data stays in your browser unless you export and share it. Keep personal floor plans out of this public repository.
+The editor uses React, TypeScript, Vite and SVG. Clipper computes intersections and offsets at 0.0001 inch coordinate resolution. Plan data stays in your browser unless you export and share it. Keep personal floor plans out of this public repository.
 
 ## License
 

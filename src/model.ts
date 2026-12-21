@@ -1,9 +1,20 @@
+import { intersects, inside, simple, palette } from './geometry.ts'
 // All coordinates are in inches. Conversion only happens at the display boundary.
 export type Point = { x: number; y: number }
 export type Side = 'n' | 's' | 'e' | 'w'
 export type Opening = { kind: 'door' | 'window'; side: Side; fraction: number; width: number }
-export type Room = Point & { name: string; id: string; w: number; h: number; openings: Opening[] }
-export type Plan = { name: string; rooms: Room[] }
+export type Room = Point & {
+  name: string
+  id: string
+  w: number
+  h: number
+  openings: Opening[]
+  points?: Point[]
+  kind?: 'group' | 'keepout'
+  color?: number
+  clearance?: number
+}
+export type Plan = { name: string; rooms: Room[]; zones?: Room[] }
 export type Units = 'ft' | 'm'
 export const blank: Plan = { name: 'Untitled plan', rooms: [] }
 export const sample: Plan = {
@@ -56,7 +67,14 @@ export function conflict(rooms: Room[]) {
   return rooms.some((a, i) =>
     rooms
       .slice(i + 1)
-      .some((b) => overlap(a.x, right(a), b.x, right(b)) && overlap(a.y, bottom(a), b.y, bottom(b))),
+      .some(
+        (b) =>
+          a.kind === b.kind &&
+          a.kind !== 'keepout' &&
+          overlap(a.x, right(a), b.x, right(b)) &&
+          overlap(a.y, bottom(a), b.y, bottom(b)) &&
+          intersects(a, b),
+      ),
   )
 }
 export const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
@@ -100,7 +118,7 @@ export function resize(
       if (handle.includes('e')) endX += dx
       if (handle.includes('n')) y += dy
       if (handle.includes('s')) endY += dy
-    } else if (linked) {
+    } else if (linked && b.kind === r.kind && !b.points && !r.points && r.kind !== 'keepout') {
       if (overlap(b.y, endY, r.y, bottom(r))) {
         if (handle.includes('w') && near(endX, r.x)) endX += dx
         if (handle.includes('e') && near(x, right(r))) x += dx
@@ -113,18 +131,37 @@ export function resize(
     return { ...b, x, y, w: endX - x, h: endY - y }
   })
 }
-export function valid(rooms: Room[]) {
-  return (
-    rooms.every(
-      (r) =>
-        r.w >= minSize &&
-        r.h >= minSize &&
+export function problem(shapes: Room[]) {
+  if (shapes.length > 250) return 'This plan has reached the 250 shape limit.'
+  const floors = shapes.filter((r) => !r.kind)
+  for (const r of shapes) {
+    const min = r.kind ? 1 : minSize
+    if (
+      !(
+        r.w >= min &&
+        r.h >= min &&
         r.w <= 12000 &&
         r.h <= 12000 &&
         Math.abs(r.x) < 1e6 &&
-        Math.abs(r.y) < 1e6,
-    ) && !conflict(rooms)
-  )
+        Math.abs(r.y) < 1e6
+      )
+    )
+      return r.kind
+        ? 'Zone dimensions must be between 1 inch and 1,000 ft.'
+        : 'Room dimensions must be between 1 and 1,000 ft.'
+    if (!simple(r)) return 'Use 3–128 corners and avoid crossing or retracing edges.'
+  }
+  if (conflict(floors)) return 'Rooms cannot overlap.'
+  if (conflict(shapes.filter((r) => r.kind === 'group'))) return 'Heating groups cannot overlap.'
+  if (shapes.some((r) => r.kind && !inside(r, floors)))
+    return 'Keep groups and keep-outs inside the floor. Adjust the zones or walls first.'
+  return ''
+}
+export function valid(rooms: Room[]) {
+  return !problem(rooms)
+}
+export function allShapes(p: Plan) {
+  return [...p.rooms, ...(p.zones ?? [])]
 }
 export function readPlan(data: unknown): Plan {
   const p = data as Plan
@@ -132,10 +169,32 @@ export function readPlan(data: unknown): Plan {
     !p ||
     typeof p.name !== 'string' ||
     !Array.isArray(p.rooms) ||
-    p.rooms.length > 250 ||
-    !p.rooms.every(
-      (r: Room) =>
-        r &&
+    !(p.zones === undefined || Array.isArray(p.zones)) ||
+    p.rooms.some((r) => !r || r.kind !== undefined) ||
+    p.zones?.some((r) => !r || !['group', 'keepout'].includes(r.kind!))
+  )
+    throw Error('Invalid plan')
+  const shapes = allShapes(p)
+  if (
+    shapes.length > 250 ||
+    !shapes.every((r) => {
+      if (r.points !== undefined) {
+        if (
+          !Array.isArray(r.points) ||
+          r.points.length > 128 ||
+          !r.points.every((p) => p && [p.x, p.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
+        )
+          return false
+        for (const axis of ['x', 'y'] as const)
+          if (!r.points.some((p) => p[axis] === 0) || !r.points.some((p) => p[axis] === 1)) return false
+      }
+      if (
+        r.clearance !== undefined &&
+        (r.kind !== 'keepout' || !Number.isFinite(r.clearance) || r.clearance < 0 || r.clearance > 1200)
+      )
+        return false
+      if (r.color !== undefined && (!Number.isInteger(r.color) || !palette[r.color])) return false
+      return (
         typeof r.name === 'string' &&
         typeof r.id === 'string' &&
         !!r.id &&
@@ -144,6 +203,7 @@ export function readPlan(data: unknown): Plan {
         r.openings.length <= 100 &&
         r.openings.every(
           (o) =>
+            o &&
             ['door', 'window'].includes(o.kind) &&
             ['n', 's', 'w', 'e'].includes(o.side) &&
             Number.isFinite(o.width) &&
@@ -151,10 +211,11 @@ export function readPlan(data: unknown): Plan {
             Number.isFinite(o.fraction) &&
             o.fraction >= 0 &&
             o.fraction <= 1,
-        ),
-    ) ||
-    new Set(p.rooms.map((r) => r.id)).size !== p.rooms.length ||
-    !valid(p.rooms)
+        )
+      )
+    }) ||
+    new Set(shapes.map((r) => r.id)).size !== shapes.length ||
+    !valid(shapes)
   )
     throw Error('Invalid floor plan')
   return p

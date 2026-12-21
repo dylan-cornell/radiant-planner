@@ -796,3 +796,155 @@ p {
     max-height: 36vh;
   }
 }
+.layerTabs {
+  display: flex;
+  margin: 18px 20px 0;
+  padding: 4px;
+  background: #eff2f6;
+  border-radius: 10px;
+  gap: 3px;
+}
+.layerTabs button {
+  flex: 1;
+  min-height: 33px;
+  font-size: 13px;
+  font-weight: 570;
+  color: #627186;
+  gap: 6px;
+}
+.layerTabs button[aria-pressed='true'] {
+  background: white;
+  color: #253244;
+  box-shadow: 0 1px 4px #1e324018;
+}
+.layerTabs [aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.rooms {
+  padding-top: 12px;
+  padding-bottom: 17px;
+}
+.rooms .heading {
+  margin-bottom: 6px;
+}
+.coverage .total + .total {
+  border: 0;
+  padding: 0;
+  margin-top: 10px;
+}
+.coverage .total {
+  margin-top: 6px;
+  padding-top: 12px;
+}
+.meter {
+  margin-top: 12px;
+  height: 5px;
+  border-radius: 3px;
+  background: #edf0f5;
+  overflow: hidden;
+}
+.meter div {
+  height: 100%;
+  background: #147c70;
+}
+.swatches {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 17px;
+}
+.swatches button {
+  min-height: 30px;
+  width: 30px;
+  border-radius: 50%;
+  color: white;
+}
+.clearance {
+  margin-top: 18px;
+}
+.convert {
+  margin: 16px 0 0;
+  border: 1px solid #d9dfe7;
+  width: 100%;
+  font-size: 13px;
+}
+.convert svg {
+  color: var(--accent);
+}
+.trace {
+  bottom: 18px;
+  right: 20px;
+  padding-left: 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+.trace ~ .zoom {
+  display: none;
+}
+.polygon .stage,
+.keepout .stage,
+.group .stage {
+  cursor: crosshair;
+}
+.tools button {
+  padding: 0 10px;
+  gap: 6px;
+}
+.tools button[aria-label='Pan'] span {
+  display: none;
+}
+.tools button[aria-label='Pan'] {
+  margin-right: 4px;
+}
+.tools {
+  max-width: calc(100% - 14px);
+}
+.tools button[aria-label='Group'] svg {
+  color: #147c70;
+}
+.tools button[aria-label='Keep-out'] svg {
+  color: #c83b49;
+}
+@media (max-width: 995px), (max-height: 560px) {
+  .tools button {
+    flex-direction: column;
+    font-size: 11px;
+    gap: 4px;
+    min-width: 53px;
+    padding: 4px 7px;
+  }
+  .tools button[aria-label='Pan'] span {
+    display: block;
+  }
+  .tools button[aria-label='Pan'] {
+    margin: 0;
+  }
+}
+@media (max-width: 850px), (max-height: 560px) {
+  .trace {
+    bottom: 70px;
+    right: 10px;
+  }
+  .layerTabs {
+    margin: 12px 16px 0;
+  }
+}
+@media (max-width: 600px) {
+  .tools {
+    width: calc(100% - 14px);
+    max-width: 425px;
+    gap: 0;
+    padding: 4px 2px;
+  }
+  .tools button {
+    flex: 1;
+    min-width: 0;
+    font-size: clamp(8px, 2.5vw, 10px);
+    padding: 5px 0;
+    gap: 4px;
+  }
+  .trace {
+    bottom: 70px;
+    font-size: 12px;
+    gap: 6px;
+  }
+}

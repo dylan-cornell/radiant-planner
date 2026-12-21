@@ -1,0 +1,169 @@
+import C from 'clipper-lib'
+import type { Point, Room } from './model.ts'
+
+export const palette = ['#147c70', '#446ac5', '#9253bc', '#b7780c', '#0e81a8', '#aa4879']
+export function color(r: Room) {
+  return r.kind === 'group' ? palette[r.color ?? 0] : r.kind === 'keepout' ? '#c83b49' : '#253244'
+}
+export function typeName(r?: Room) {
+  return r?.kind === 'group' ? 'Heating group' : r?.kind === 'keepout' ? 'Keep-out' : 'Room'
+}
+
+// Store vertices relative to the shape's bounds. Dimensions and moves therefore
+// use the same operations for polygons and rectangles.
+export function vertices(r: Room): Point[] {
+  return (
+    r.points ?? [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ]
+  ).map((p) => ({ x: r.x + p.x * r.w, y: r.y + p.y * r.h }))
+}
+export function reshape(r: Room, pts: Point[]): Room {
+  const xs = pts.map((p) => p.x),
+    ys = pts.map((p) => p.y)
+  const x = Math.min(...xs),
+    y = Math.min(...ys),
+    w = Math.max(...xs) - x,
+    h = Math.max(...ys) - y
+  return {
+    ...r,
+    x,
+    y,
+    w,
+    h,
+    points: pts.map((p) => ({ x: (p.x - x) / (w || 1), y: (p.y - y) / (h || 1) })),
+  }
+}
+export function perimeter(r: Room) {
+  const pts = vertices(r)
+  return pts.reduce((sum, p, i) => {
+    const q = pts[(i + 1) % pts.length]
+    return sum + Math.hypot(p.x - q.x, p.y - q.y)
+  }, 0)
+}
+export function footprint(r: Room) {
+  const pts = vertices(r)
+  return (
+    Math.abs(
+      pts.reduce((sum, p, i) => {
+        const q = pts[(i + 1) % pts.length]
+        return sum + (p.x - r.x) * (q.y - r.y) - (q.x - r.x) * (p.y - r.y)
+      }, 0),
+    ) / 2
+  )
+}
+
+// Boolean operations use integer coordinates at 0.0001 inch resolution.
+const scale = 10000
+const toInt = (p: Point) => ({ X: Math.round(p.x * scale), Y: Math.round(p.y * scale) })
+function path(r: Room) {
+  const pts = vertices(r).map(toInt)
+  return C.Clipper.Orientation(pts) ? pts : pts.reverse()
+}
+function clip(subject: C.Paths, cut: C.Paths, op = C.ClipType.ctDifference) {
+  const c = new C.Clipper(),
+    out: C.Paths = []
+  c.AddPaths(subject, C.PolyType.ptSubject, true)
+  c.AddPaths(cut, C.PolyType.ptClip, true)
+  const fill = C.PolyFillType.pftNonZero
+  c.Execute(op, out, fill, fill)
+  return out
+}
+function pathArea(paths: C.Paths) {
+  return Math.abs(paths.reduce((n, p) => n + C.Clipper.Area(p), 0)) / (scale * scale)
+}
+export function inside(r: Room, area: Room[]) {
+  return pathArea(clip([path(r)], area.map(path))) < 1e-5
+}
+export function intersects(a: Room, b: Room) {
+  if (!a.points && !b.points) return true // Caller already checked the bounding boxes.
+  return pathArea(clip([path(a)], [path(b)], C.ClipType.ctIntersection)) > 1e-5
+}
+function offset(r: Room) {
+  if (!r.clearance) return [path(r)]
+  const engine = new C.ClipperOffset(2, 0.02 * scale),
+    out: C.Paths = []
+  engine.AddPath(path(r), C.JoinType.jtRound, C.EndType.etClosedPolygon)
+  engine.Execute(out, r.clearance * scale)
+  return out
+}
+export function clearancePaths(r: Room) {
+  return offset(r).map((p) => p.map((q) => ({ x: q.X / scale, y: q.Y / scale })))
+}
+export function coverage(shapes: Room[]) {
+  const blocked = shapes.filter((r) => r.kind === 'keepout').flatMap(offset)
+  const usable = new Map<string, number>()
+  let available = 0,
+    assigned = 0
+  for (const r of shapes) {
+    if (r.kind === 'keepout') continue
+    const n = blocked.length ? pathArea(clip([path(r)], blocked)) : footprint(r)
+    usable.set(r.id, n)
+    if (r.kind === 'group') assigned += n
+    else available += n
+  }
+  return { usable, available, assigned, remaining: Math.max(0, available - assigned) }
+}
+export function simple(r: Room) {
+  if (!r.points) return true
+  const p = vertices(r).map(toInt),
+    n = p.length
+  const cross = (a: C.IntPoint, b: C.IntPoint, c: C.IntPoint) =>
+    Math.sign((b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X))
+  const meets = (a: number, b: number, c: number, d: number) =>
+    Math.max(Math.min(a, b), Math.min(c, d)) <= Math.min(Math.max(a, b), Math.max(c, d))
+  for (let i = 0; i < n; i++) {
+    const a = p[i],
+      b = p[(i + 1) % n],
+      prev = p[(i + n - 1) % n]
+    if (a.X === b.X && a.Y === b.Y) return false
+    if (!cross(prev, a, b) && (prev.X - a.X) * (b.X - a.X) + (prev.Y - a.Y) * (b.Y - a.Y) > 0)
+      return false
+    for (let j = i + 2; j < n; j++) {
+      if (!i && j === n - 1) continue
+      const c = p[j],
+        d = p[(j + 1) % n]
+      if (
+        meets(a.X, b.X, c.X, d.X) &&
+        meets(a.Y, b.Y, c.Y, d.Y) &&
+        cross(a, b, c) * cross(a, b, d) <= 0 &&
+        cross(c, d, a) * cross(c, d, b) <= 0
+      )
+        return false
+    }
+  }
+  return n >= 3 && n <= 128 && footprint(r) > 0.01
+}
+
+// Find an interior label position, including for concave outlines where the
+// middle of the bounding box may be outside the shape.
+export function labelPoint(r: Room, obstacles: Room[]) {
+  const center = { x: r.x + r.w / 2, y: r.y + r.h / 2 }
+  if (!r.points && !obstacles.length) return center
+  const paths = clip([path(r)], obstacles.map(path))
+  const edges = paths.flatMap((ps) => ps.map((a, i) => [a, ps[(i + 1) % ps.length]]))
+  let best = 0,
+    point: Point | undefined
+  for (let i = 0; i < 13; i++)
+    for (let j = 0; j < 13; j++) {
+      const q = { x: r.x + (r.w * (i + 0.5)) / 13, y: r.y + (r.h * (j + 0.5)) / 13 }
+      const t = toInt(q)
+      if (paths.filter((p) => C.Clipper.PointInPolygon(t, p) === 1).length % 2 !== 1) continue
+      let gap = Infinity
+      for (const [a, b] of edges) {
+        const dx = b.X - a.X,
+          dy = b.Y - a.Y
+        const f = Math.min(1, Math.max(0, ((t.X - a.X) * dx + (t.Y - a.Y) * dy) / (dx * dx + dy * dy)))
+        gap = Math.min(gap, Math.hypot(t.X - a.X - f * dx, t.Y - a.Y - f * dy))
+      }
+      const score = gap / scale - 0.1 * Math.hypot(q.x - center.x, q.y - center.y)
+      if (score > best) {
+        best = score
+        point = q
+      }
+    }
+  return point
+}
