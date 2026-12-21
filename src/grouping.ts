@@ -131,7 +131,7 @@ function partition(
 function generate(plan: Plan, options: GroupOptions, maxDepth: number) {
   const zones = plan.zones ?? [],
     blocked = zones.filter((s) => s.kind === 'keepout')
-  const kept = options.replace ? blocked : zones
+  const kept = options.replace ? zones.filter((r) => r.kind === 'keepout' || r.lock) : zones
   const existing = kept.filter((r) => r.kind === 'group')
   const names = new Set(existing.map((r) => r.name))
   const ids = new Set([...allShapes(plan), ...(plan.manifolds ?? [])].map((r) => r.id))

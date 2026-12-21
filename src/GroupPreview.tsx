@@ -137,7 +137,7 @@ export function GroupPreview({
   const strict = contact && !!plan.manifolds?.length
   const [replace, setReplace] = useState(false)
   const [split, setSplit] = useState(!!plan.manifolds?.length)
-  const count = plan.zones?.filter((r) => r.kind === 'group').length ?? 0
+  const count = plan.zones?.filter((r) => r.kind === 'group' && !r.lock).length ?? 0
   const result = useMemo(() => {
     try {
       return suggestGroups({ ...plan, requireContact: contact }, { replace, split })
@@ -191,6 +191,9 @@ export function GroupPreview({
             : '. Add a manifold to include travel.'}
         </p>
       )}
+      {plan.zones?.some((r) => r.lock) && (
+        <p>Locked groups and their routes stay in place. Unlock in Routes to replace them.</p>
+      )}
       {count > 0 && (
         <>
           <label className="groupChoice">
@@ -199,7 +202,7 @@ export function GroupPreview({
           </label>
           <p className={replace ? 'issue' : ''}>
             {replace
-              ? 'Applying removes the current groups, their PEX overrides and port assignments.'
+              ? 'Applying removes unlocked groups, their PEX overrides and port assignments.'
               : 'Existing groups stay in place, shown in gray. Only uncovered areas will be filled.'}
           </p>
         </>

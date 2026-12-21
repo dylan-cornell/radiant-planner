@@ -1,6 +1,7 @@
-import { crossesFloor } from './crossings.ts'
+import { crossesFloor, feedConflict } from './crossings.ts'
 import { corridors, spiral, snake } from './corridor.ts'
 import { footprint, routingArea, vertices, reshape } from './geometry.ts'
+import type { RouteLock } from './manual.ts'
 import type { Pattern, Point, Room } from './model.ts'
 import type { CircuitPlan, Schedule } from './piping.ts'
 import { pathLength } from './connections.ts'
@@ -12,6 +13,7 @@ const coord = (p: Point) => p.x + ',' + p.y
 // The path and the length use the same tangent quarter circles. Each pair
 // shares at most one full segment, including at a semicircular turnaround.
 function centerline(points: Point[], spacing: number) {
+  let minRadius = Infinity
   const bends: [Point, Point][] = []
   let d = 'M' + coord(points[0]),
     floor = 0
@@ -27,8 +29,9 @@ function centerline(points: Point[], spacing: number) {
     }
     const after = distance(b, c)
     const turn = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
-    if (!turn) continue
+    if (Math.abs(turn) <= 1e-8 * before * after) continue
     const radius = Math.min(spacing, before, after) / 2
+    minRadius = Math.min(minRadius, radius)
     const tangent = (p: Point, len: number) => ({
       x: b.x + ((p.x - b.x) * radius) / len,
       y: b.y + ((p.y - b.y) * radius) / len,
@@ -40,7 +43,7 @@ function centerline(points: Point[], spacing: number) {
       ' L' + coord(from) + ' A' + radius + ' ' + radius + ' 0 0 ' + (turn > 0 ? 1 : 0) + ' ' + coord(to)
     floor -= (2 - Math.PI / 2) * radius
   }
-  return { d, floor, bends }
+  return { d, floor, bends, minRadius }
 }
 
 function rectangles(row: CircuitPlan, pattern: Pattern) {
@@ -200,7 +203,7 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, pa
     end = points.at(-1)!
   const first = distance(points[1], start)
   const direction = { x: (points[1].x - start.x) / first, y: (points[1].y - start.y) / first }
-  const { d, floor, bends } = centerline(points, pex.spacing)
+  const { d, floor, bends, minRadius } = centerline(points, pex.spacing)
   let leads = paired ?? []
   let shared = false
   if (m && !paired) {
@@ -218,6 +221,8 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, pa
     d,
     points,
     bends,
+    minRadius,
+    tight: minRadius + 1e-6 < (pex.radius ?? 0),
     floor,
     start,
     end,
@@ -232,8 +237,29 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, pa
   }
 }
 
+// Restore endpoint identity after JSON round trips, but only for matching
+// coordinates. A detached path must fail validation instead of snapping.
+export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
+  const fixed = { ...row, pex: { ...row.pex, spacing: lock.spacing }, ports: lock.ports }
+  return lock.runs.map(({ points, leads }, i) => {
+    const paths = leads.map((path, j) =>
+      path.map((p, k) => {
+        const end = j ? points.at(-1)! : points[0]
+        return (j ? k === 0 : k === path.length - 1) && distance(p, end) < 1e-6 ? end : p
+      }),
+    )
+    return loop(points, fixed, i, () => undefined, paths)
+  })
+}
+
 export type Loop = ReturnType<typeof loop>
-export type Route = { row: CircuitPlan; pattern: Pattern; loops: Loop[]; issues: string[] }
+export type Route = {
+  feedConflict?: boolean
+  row: CircuitPlan
+  pattern: Pattern
+  loops: Loop[]
+  issues: string[]
+}
 
 // Mirror each rectangular field independently. A reachable pair in the
 // perimeter lanes takes priority over an approach across a heated field.
@@ -275,6 +301,12 @@ export function field(
   budget = 60000,
 ) {
   const { group: g, count } = row
+  if (g.lock) {
+    const loops = lockedLoops(row, g.lock)
+    const size = loops.reduce((n, l) => n + l.points.length, 0)
+    if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
+    return { regular: true, pattern: g.lock.pattern, loops, size }
+  }
   const blocked = zones.filter((r) => {
     const c = r.clearance ?? 0
     return (
@@ -375,6 +407,8 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
           )
         if (loops.some((l) => l.blocked) && !row.warning)
           issues.push('No clear path to the manifold. Move it or review exclusions.')
+        if (loops.some((l) => l.tight))
+          issues.push('Floor bend below the minimum radius. Adjust the spacing or edit the run.')
         if (loops.some((l) => l.over))
           issues.push('Loop limit exceeded. Split the group or move its manifold closer.')
       }
@@ -397,7 +431,29 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
       }
     }
     if (conflict) issues.push('Feed would cross a floor run. Move the manifold or split this group.')
-    if (loops.some((l) => l.shared)) issues.push('Feeds may share a path. Check pipe separation.')
+  }
+  // An automatic layout remains editable when its feeds need separating.
+  // Check again after changes to adjacent groups or remote manifolds.
+  const feeds: { route: Route; path: Point[] }[] = []
+  for (const route of routes) {
+    for (const loop of route.loops) {
+      for (const [i, lead] of loop.leads.entries()) {
+        const path = i ? lead.slice().reverse() : lead
+        for (const existing of feeds) {
+          if (existing.route.feedConflict && route.feedConflict) continue
+          if (feedConflict(path, existing.path)) {
+            existing.route.feedConflict = true
+            route.feedConflict = true
+          }
+        }
+        feeds.push({ route, path })
+      }
+    }
+  }
+  for (const r of routes) {
+    if (r.feedConflict)
+      r.issues.push('Feeds cross or overlap. Adjust the feed points or split the group.')
+    else if (r.loops.some((l) => l.shared)) r.issues.push('Check separation along shared feed paths.')
   }
   return routes
 }

@@ -1,3 +1,5 @@
+import { validLock } from './manual.ts'
+import type { RouteLock } from './manual.ts'
 import { validPiping } from './piping.ts'
 import type { Manifold, Pex, Assignment } from './piping.ts'
 import { intersects, inside, simple, palette } from './geometry.ts'
@@ -16,6 +18,7 @@ export type Room = Point & {
   color?: number
   clearance?: number
   assignment?: Assignment
+  lock?: RouteLock
 }
 export type Pattern = 'spiral' | 'serpentine'
 export type Plan = {
@@ -229,6 +232,7 @@ export function readPlan(data: unknown): Plan {
       )
     }) ||
     new Set(shapes.map((r) => r.id)).size !== shapes.length ||
+    shapes.some((r) => r.lock !== undefined && (r.kind !== 'group' || !validLock(r.lock))) ||
     !validPiping(p, shapes) ||
     !valid(shapes)
   )

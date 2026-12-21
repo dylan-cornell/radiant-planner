@@ -30,7 +30,7 @@ export function RouteLayer({
           <g key={group.id} opacity={dim ? 0.23 : 1}>
             {loops.map((l, i) => {
               const n = ++index
-              const ink = l.over ? '#bd2936' : color(group)
+              const ink = l.over || l.tight ? '#bd2936' : color(group)
               const x = c.x + c.s * l.start.x + l.direction.x * 14,
                 y = c.y + c.s * l.start.y + l.direction.y * 14
               return (
@@ -40,6 +40,7 @@ export function RouteLayer({
                       <title>
                         {group.name} · Loop {i + 1}
                         {l.over ? ' · Over limit' : ''}
+                        {l.tight ? ' · Bend radius too small' : ''}
                       </title>
                       <path
                         d={l.d}

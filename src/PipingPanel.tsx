@@ -77,24 +77,27 @@ function PexFields({
   notify: PanelProps['notify']
 }) {
   const metric = units === 'm'
-  function number(key: 'limit' | 'spacing' | 'allowance', label: string) {
-    const factor = key === 'spacing' ? (metric ? 25.4 : 1) : metric ? 0.0254 : 1 / 12
-    const unit = key === 'spacing' ? (metric ? 'mm' : 'in') : units
+  function number(key: 'limit' | 'spacing' | 'allowance' | 'radius', label: string) {
+    const factor =
+      key === 'spacing' || key === 'radius' ? (metric ? 25.4 : 1) : metric ? 0.0254 : 1 / 12
+    const unit = key === 'spacing' || key === 'radius' ? (metric ? 'mm' : 'in') : units
     return (
       <Value
         numeric
         label={label + ' (' + unit + ')'}
-        value={String(+(value[key] * factor).toFixed(4))}
+        value={String(+((value[key] ?? 0) * factor).toFixed(4))}
         apply={(s) => {
           const next = { ...value, [key]: s ? Number(s.replace(',', '.')) / factor : NaN }
           if (validPex(next)) change(next)
           else
             notify(
-              key === 'spacing'
-                ? 'Spacing must be between 1 and 48 inches or equivalent.'
-                : key === 'limit'
-                  ? 'Enter a loop limit between 1 and 1,000 ft or equivalent.'
-                  : 'Enter an allowance between 0 and 100 ft or equivalent.',
+              key === 'radius'
+                ? 'Minimum radius must be between 0 and 48 inches or equivalent.'
+                : key === 'spacing'
+                  ? 'Spacing must be between 1 and 48 inches or equivalent.'
+                  : key === 'limit'
+                    ? 'Enter a loop limit between 1 and 1,000 ft or equivalent.'
+                    : 'Enter an allowance between 0 and 100 ft or equivalent.',
             )
         }}
       />
@@ -113,6 +116,8 @@ function PexFields({
       {number('spacing', 'Spacing')}
       {number('limit', 'Max loop')}
       {number('allowance', 'Extra per end')}
+      {number('radius', 'Min. floor bend radius')}
+      <small>Use the PEX manufacturer’s minimum. Zero disables the check.</small>
     </div>
   )
 }
@@ -146,6 +151,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
       >
         <span className="zoneDot" style={{ background: color(group) }} />
         <span>
+          {group.lock && 'Locked · '}
           {group.name}
           <small>
             {row.contactError ? (
@@ -169,9 +175,20 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
       {selected && (
         <div className="circuitBody">
           <label>
-            Manifold assignment
+            {group.lock ? 'Route locked · Unlock in Routes' : 'Manifold assignment'}
             <select
-              value={automatic ? 'auto' : a.target === null ? 'none' : String(index)}
+              disabled={!!group.lock}
+              value={
+                group.lock
+                  ? manifold
+                    ? String(index)
+                    : 'none'
+                  : automatic
+                    ? 'auto'
+                    : a.target === null
+                      ? 'none'
+                      : String(index)
+              }
               onChange={(e) => {
                 const v = e.target.value
                 assign(group, {
@@ -194,7 +211,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
             </select>
           </label>
           {warning && <p className="issue">{warning}</p>}
-          {manifold && bank && row.count > 0 && (
+          {!group.lock && manifold && bank && row.count > 0 && (
             <details className="pins">
               <summary>
                 Loop ports{' '}
@@ -224,7 +241,9 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
                       {pin > bank.length && <option value={pin}>Missing port {pin}</option>}
                       {bank.map((entry, n) => {
                         const occupied = entry && (entry.group.id !== group.id || entry.loop !== i)
-                        const fixed = occupied && entry.group.assignment?.pins?.[entry.loop] === n + 1
+                        const fixed =
+                          occupied &&
+                          (entry.group.lock || entry.group.assignment?.pins?.[entry.loop] === n + 1)
                         return (
                           <option key={n} value={n + 1} disabled={!!fixed}>
                             Port {n + 1}
@@ -284,7 +303,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
                   </span>
                 )}
                 {route.loops.map((l, i) => (
-                  <span key={i} className={l.over ? 'warning' : ''}>
+                  <span key={i} className={l.over || l.tight ? 'warning' : ''}>
                     Run {i + 1}
                     {l.port ? ' · Port ' + l.port : ''}
                     <strong>

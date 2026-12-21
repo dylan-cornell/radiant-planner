@@ -198,8 +198,9 @@ function App() {
     circuits.groups.some((r) => r.contactError) ||
     routes?.some(
       (r) =>
+        r.feedConflict ||
         !r.loops.length ||
-        r.loops.some((l) => l.over || l.blocked || (manifolds.length > 0 && !l.port)) ||
+        r.loops.some((l) => l.over || l.blocked || l.tight || (manifolds.length > 0 && !l.port)) ||
         r.loops.length !== r.row.count,
     )
 
@@ -790,7 +791,9 @@ function App() {
                       </div>
                     </div>
                     {selected.points && (
-                      <p>{selected.points.length} corners · Width and length scale the whole outline.</p>
+                      <p>
+                        {selected.points.length} corners · Width and length scale the whole outline.
+                      </p>
                     )}
                     {selected.kind === 'group' && (
                       <>
@@ -964,9 +967,9 @@ function App() {
         onCancel={() => setModal('')}
       >
         <div className="heading">
-          <h2>{modal}</h2>
+          <h2>{modal === 'Generate routes' ? 'Loop routing' : modal}</h2>
           <div className="spacer" />
-          <button onClick={() => setModal('')}>
+          <button aria-label="Close dialog" onClick={() => setModal('')}>
             <X />
           </button>
         </div>
@@ -976,8 +979,8 @@ function App() {
             units={units}
             schedule={circuits}
             cancel={() => setModal('')}
-            apply={(routing) => {
-              commit({ ...plan, routing })
+            apply={(next) => {
+              commit(next)
               setModal('')
               setOpen(false)
               showPiping()
@@ -1006,8 +1009,8 @@ function App() {
               adjoining rooms. Drag the center to move the whole room.
             </p>
             <p>
-              <strong>Tap a dimension</strong> or edit the room properties. Enter feet as 12.5 or 12′ 6″,
-              inches as 150″, or switch units for meters.
+              <strong>Tap a dimension</strong> or edit the room properties. Enter feet as 12.5 or 12′
+              6″, inches as 150″, or switch units for meters.
             </p>
             <p>
               <strong>Room</strong> draws a rectangle on empty grid space. <strong>Measure</strong>{' '}
@@ -1024,9 +1027,9 @@ function App() {
               edit the groups in Heating. One Undo restores your prior plan.
             </p>
             <p>
-              <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a tapped
-              polygon. Switch between Floor plan and Heating in the side panel to edit each layer.
-              Keep-outs and extra clearance reduce available area. Group labels show net area.
+              <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a
+              tapped polygon. Switch between Floor plan and Heating in the side panel to edit each
+              layer. Keep-outs and extra clearance reduce available area. Group labels show net area.
             </p>
             <p>
               By default, each group must touch its manifold. Its center can sit on a shared edge or
@@ -1035,13 +1038,15 @@ function App() {
               connection with enough free ports. Set individual loop ports to reserve them.
             </p>
             <p>
-              Choose <strong>Routes</strong> after creating a group. Pick a spiral or serpentine pattern,
-              then tap a group name to inspect its floor runs. Show on plan displays numbered runs in
-              Piping and in the SVG drawing. Editing your plan recalculates them.
+              Choose <strong>Routes</strong> after creating a group. Pick a spiral or serpentine
+              pattern, then tap a group name to inspect its floor runs. Show on plan displays numbered
+              runs in Piping and in the SVG drawing. Use Edit on a loop to slide passes, add a jog or
+              move feed points. Keep &amp; lock group preserves those paths and ports. Choose Show on
+              plan to save. Unlock regenerates the group.
             </p>
             <p>
-              Use V for select, H for pan, R for room, M for measure and F to fit the plan. Esc exits the
-              current tool.
+              Use V for select, H for pan, R for room, M for measure and F to fit the plan. Esc exits
+              the current tool.
             </p>
             <p>
               Your last plan is saved in this browser. Export a project file to keep a backup before

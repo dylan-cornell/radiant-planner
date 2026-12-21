@@ -235,3 +235,9 @@ export type Planner = (
   group: Room,
   runs?: Point[][],
 ) => { points: Point[]; shared: boolean } | undefined
+
+export function pathInside(rings: Point[][]) {
+  const edges = edgesOf(rings)
+  return (path: Point[]) =>
+    path.every((p, i) => inside(edges, p) && (!i || visible(edges, path[i - 1], p)))
+}

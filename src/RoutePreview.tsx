@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Check, TriangleAlert } from 'lucide-react'
+import { LoopEditor } from './LoopEditor.tsx'
+import { snapshot, withLock, review } from './manual.ts'
+import type { RouteLock } from './manual.ts'
+import { Check, TriangleAlert, Lock, LockOpen, Pencil } from 'lucide-react'
 import { Diagram } from './GroupPreview.tsx'
 import { color } from './geometry.ts'
 import { generateRoutes } from './routes.ts'
@@ -9,7 +12,7 @@ import type { Schedule } from './piping.ts'
 import type { Pattern, Plan, Units } from './model.ts'
 
 export function RoutePreview({
-  plan,
+  plan: original,
   schedule,
   units,
   apply,
@@ -18,19 +21,22 @@ export function RoutePreview({
   plan: Plan
   schedule: Schedule
   units: Units
-  apply: (pattern?: Pattern) => void
+  apply: (plan: Plan) => void
   cancel: () => void
 }) {
+  const [plan, setPlan] = useState(original)
+  const [edit, setEdit] = useState<{ group: number; index: number; number: number }>()
+  const [notice, warn] = useState('')
   const [pattern, setPattern] = useState<Pattern>(plan.routing ?? 'spiral')
   const [focus, setFocus] = useState('')
   const routes = useMemo(() => {
     const zones = plan.zones ?? []
     const selected =
-      pattern === (plan.routing ?? 'spiral')
+      plan === original && pattern === (plan.routing ?? 'spiral')
         ? schedule
         : allocate({ ...plan, routing: pattern }, coverage(zones).usable)
     return generateRoutes(selected, zones, pattern)
-  }, [schedule, plan, pattern])
+  }, [schedule, plan, original, pattern])
   const loops = routes.flatMap((r) => r.loops)
   const floor = loops.reduce((sum, l) => sum + l.floor, 0)
   const travel = loops.reduce((sum, l) => sum + l.travel, 0)
@@ -38,12 +44,42 @@ export function RoutePreview({
   const blocked = loops.filter((l) => l.blocked).length
   const over = loops.filter((l) => l.over).length
   const missing = routes.filter((r) => !r.loops.length).length
+  const tight = routes.reduce((sum, r) => sum + r.loops.filter((l) => l.tight).length, 0)
+  const conflicts = routes.filter((r) => r.feedConflict).length
+  const changed = plan !== original
+  function update(id: string, lock?: RouteLock) {
+    setPlan(withLock(plan, id, lock))
+    setEdit(undefined)
+    warn('')
+  }
+  if (edit) {
+    const route = routes[edit.group]
+    return (
+      <LoopEditor
+        plan={plan}
+        routes={routes}
+        route={route}
+        index={edit.index}
+        number={edit.number}
+        units={units}
+        cancel={() => setEdit(undefined)}
+        save={(lock) => update(route.row.group.id, lock)}
+      />
+    )
+  }
   let index = 0
   return (
     <div className="groupPreview routePreview">
       <div className="patterns">
         {(['spiral', 'serpentine'] as const).map((p) => (
-          <button key={p} aria-pressed={pattern === p} onClick={() => setPattern(p)}>
+          <button
+            key={p}
+            aria-pressed={pattern === p}
+            onClick={() => {
+              setPattern(p)
+              warn('')
+            }}
+          >
             <svg
               width="32"
               height="28"
@@ -92,9 +128,19 @@ export function RoutePreview({
         radii.
         {incomplete && ' Runs without a connection show floor length only.'}
       </p>
-      {(over > 0 || missing > 0 || blocked > 0) && (
+      {notice && (
+        <p role="alert" className="issue">
+          {notice}
+        </p>
+      )}
+      {(over > 0 || missing > 0 || blocked > 0 || tight > 0 || conflicts > 0) && (
         <p role="alert" className="issue">
           {[
+            conflicts
+              ? conflicts +
+                (conflicts === 1 ? ' group with crossing feeds' : ' groups with crossing feeds')
+              : '',
+            tight ? tight + ' below bend radius' : '',
             blocked ? blocked + (blocked === 1 ? ' blocked connection' : ' blocked connections') : '',
             over ? over + ' over limit' : '',
             missing
@@ -111,29 +157,50 @@ export function RoutePreview({
         <span>Total / limit</span>
       </div>
       <div className="routeList">
-        {routes.map(({ row, issues, loops, pattern: actual }) => {
+        {routes.map(({ row, issues, loops, pattern: actual }, group) => {
           const bank = plan.manifolds?.findIndex((m) => m.id === row.manifold?.id) ?? -1
           const g = row.group
+          const editable =
+            loops.length > 0 && loops.every((l) => !l.blocked && (!row.manifold || l.port))
+          const start = index
           return (
             <div key={g.id} className="routeItem">
-              <button
-                aria-pressed={focus === g.id}
-                onClick={() => setFocus(focus === g.id ? '' : g.id)}
-              >
-                <span className="zoneDot" style={{ background: color(g) }} />
-                <strong>{g.name}</strong>
-                <small>{actual === 'spiral' ? 'Spiral' : 'Serpentine'}</small>
-              </button>
+              <div className="lockBar">
+                <button
+                  aria-pressed={focus === g.id}
+                  onClick={() => setFocus(focus === g.id ? '' : g.id)}
+                >
+                  <span className="zoneDot" style={{ background: color(g) }} />
+                  <strong>{g.name}</strong>
+                  <small>{actual === 'spiral' ? 'Spiral' : 'Serpentine'}</small>
+                </button>
+                <button
+                  className="lockButton"
+                  disabled={!g.lock && !editable}
+                  aria-label={(g.lock ? 'Unlock ' : 'Lock ') + g.name}
+                  onClick={() => {
+                    if (g.lock) return update(g.id)
+                    const route = routes[group],
+                      lock = snapshot(route)
+                    const { error } = review(plan, routes, route, lock)
+                    if (error) return warn(g.name + ' · ' + error)
+                    update(g.id, lock)
+                  }}
+                >
+                  {g.lock ? <Lock size={14} /> : <LockOpen size={14} />}
+                  {g.lock ? 'Unlock' : 'Lock'}
+                </button>
+              </div>
               {loops.map((l, i) => (
-                <div key={i} className={'runRow' + (l.over ? ' over' : '')}>
+                <div key={i} className={'runRow' + (l.over || l.tight ? ' over' : '')}>
                   <b style={{ background: l.over ? '#bd2936' : color(g) }}>{++index}</b>
                   <span>
                     {bank < 0
                       ? 'Unassigned'
                       : 'M' + (bank + 1) + (l.port ? ' · Port ' + l.port : ' · No port')}
                   </span>
-                  <span>
-                    {l.over && <TriangleAlert size={14} />}{' '}
+                  <span className="runLength">
+                    {(l.over || l.tight) && <TriangleAlert size={14} />}{' '}
                     {l.blocked || bank < 0 || !l.port
                       ? pipeLength(l.floor, units) + ' floor'
                       : pipeLength(l.total, units) + ' / ' + pipeLength(row.pex.limit, units)}
@@ -141,6 +208,18 @@ export function RoutePreview({
                       <small className="leadLength">{pipeLength(l.travel, units)} leads</small>
                     )}
                   </span>
+                  <button
+                    className="editRun"
+                    aria-label={'Edit loop ' + (start + i + 1)}
+                    disabled={!editable}
+                    onClick={() => {
+                      warn('')
+                      setEdit({ group, index: i, number: start + i + 1 })
+                    }}
+                  >
+                    <Pencil size={14} />
+                    Edit
+                  </button>
                 </div>
               ))}
               {issues.length > 0 && <p className="issue">{issues.join(' ')}</p>}
@@ -148,10 +227,23 @@ export function RoutePreview({
           )
         })}
       </div>
+      {changed && (
+        <p className="pending" role="status">
+          Use Show on plan to save changes. Unlocked groups regenerate automatically.
+        </p>
+      )}
       <div className="groupActions">
-        {plan.routing && <button onClick={() => apply()}>Clear routes</button>}
+        {plan.routing && !changed && (
+          <button onClick={() => apply({ ...plan, routing: undefined })}>
+            {plan.zones?.some((g) => g.lock) ? 'Hide routes' : 'Clear routes'}
+          </button>
+        )}
         <button onClick={cancel}>Cancel</button>
-        <button className="primary" disabled={!loops.length} onClick={() => apply(pattern)}>
+        <button
+          className="primary"
+          disabled={!loops.length && !changed}
+          onClick={() => apply({ ...plan, routing: pattern })}
+        >
           <Check size={16} />
           Show on plan
         </button>

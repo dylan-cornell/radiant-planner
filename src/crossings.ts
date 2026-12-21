@@ -7,7 +7,7 @@ const separate = (a: number, b: number) => (a > eps && b > eps) || (a < -eps && 
 
 // A feed may meet its own terminal once. A collinear approach that doubles
 // back over the first pass, a T-junction or even a touch elsewhere fails.
-function intersects(a: Point, b: Point, c: Point, d: Point, terminal?: Point) {
+export function intersects(a: Point, b: Point, c: Point, d: Point, terminal?: Point) {
   if (
     Math.max(a.x, b.x) < Math.min(c.x, d.x) - eps ||
     Math.min(a.x, b.x) > Math.max(c.x, d.x) + eps ||
@@ -59,6 +59,23 @@ export function crossesFloor(path: Point[], terminal: Point, floors: Floor[]) {
         if (intersects(a, b, points[j - 1], points[j], terminal)) return true
       // The two sharp legs and the chord enclose the entire drawn arc.
       for (const [c, d] of bends) if (intersects(a, b, c, d)) return true
+    }
+  }
+  return false
+}
+
+// Feeds run outward for this comparison. Only the common manifold
+// point can coincide, and neither feed may retrace the other one.
+export function feedConflict(first: Point[], second: Point[]) {
+  for (let i = 1; i < first.length; i++) {
+    const a = first[i - 1],
+      b = first[i]
+    for (let j = 1; j < second.length; j++) {
+      const c = second[j - 1],
+        d = second[j]
+      if (i === 1 && j === 1 && Math.hypot(a.x - c.x, a.y - c.y) < 1e-6) {
+        if (intersects(a, b, a, d, a)) return true
+      } else if (intersects(a, b, c, d)) return true
     }
   }
   return false

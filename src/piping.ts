@@ -1,11 +1,12 @@
 import type { Plan, Room, Point, Units } from './model.ts'
-import { field, maxPorts } from './routes.ts'
+import { lockProblem } from './manual.ts'
+import { field, lockedLoops, maxPorts } from './routes.ts'
 import { connectionPlanner, requiresContact, touches } from './connections.ts'
 import type { Planner } from './connections.ts'
 export { maxPorts }
 
 export type Manifold = Point & { id: string; name: string; ports: number; vertical: boolean }
-export type Pex = { size: string; spacing: number; limit: number; allowance: number }
+export type Pex = { size: string; spacing: number; limit: number; allowance: number; radius?: number }
 // Undefined target means automatic. Null deliberately leaves a group unassigned.
 // A zero in pins lets the allocator pick that loop's port.
 export type Assignment = { target?: string | null; pins?: number[]; pex?: Pex }
@@ -26,7 +27,8 @@ export function validPex(p: Pex) {
     p.spacing >= 1 &&
     p.spacing <= 48 &&
     p.allowance >= 0 &&
-    p.allowance <= 1200
+    p.allowance <= 1200 &&
+    (p.radius === undefined || (Number.isFinite(p.radius) && p.radius >= 0 && p.radius <= 48))
   )
 }
 export function validPiping(plan: Plan, shapes: Room[]) {
@@ -175,8 +177,42 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     row.total = null
     row.count = 0
   }
+  // Locked geometry reserves its actual ports before new proposals.
+  // Keep incompatible snapshots in the project so they can be restored.
+  for (const row of groups) {
+    const lock = row.group.lock
+    if (!lock) continue
+    const manifold = ms.find((m) => m.id === lock.manifold)
+    const loops = lockedLoops(row, lock)
+    const bank = manifold && banks.get(manifold.id)
+    const issue =
+      lockProblem(plan, row.group, lock, loops) ||
+      (manifold && strict && !touches(row.group, manifold, plan.zones ?? [])
+        ? 'The group must touch its manifold.'
+        : '') ||
+      (bank && lock.ports.some((port) => bank[port - 1] !== null)
+        ? 'A locked port is unavailable.'
+        : '')
+    if (issue) {
+      reject(row, issue + ' Restore the plan or unlock this group in Routes.')
+      continue
+    }
+    row.count = loops.length
+    row.ports = lock.ports.slice()
+    row.manifold = manifold
+    row.floor = loops.reduce((sum, l) => sum + l.floor, 0)
+    row.total = loops.reduce((sum, l) => sum + l.total, 0)
+    row.leads = (row.total - row.floor) / row.count
+    if (bank) row.ports.forEach((n, i) => (bank[n - 1] = { group: row.group, loop: i }))
+    const warnings = []
+    if (!manifold) warnings.push('Locked floor only. Unlock to connect a manifold.')
+    if (Math.abs(lock.spacing - row.pex.spacing) > 1e-6)
+      warnings.push('Spacing changed. Locked runs retain their original spacing.')
+    if (loops.some((l) => l.over)) warnings.push('Locked loop exceeds the length limit.')
+    row.warning = warnings.join(' ')
+  }
   // Reserve pinned ports across all manual groups before filling the gaps.
-  const manual = groups.filter((r) => r.group.assignment?.target)
+  const manual = groups.filter((r) => !r.group.lock && r.group.assignment?.target)
   for (const row of manual) {
     const choice = candidates(row).find((m) => m.manifold.id === row.group.assignment!.target)
     if (!choice) {
@@ -221,7 +257,7 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
   manual.forEach(fill)
   // Larger automatic groups get first choice. Keep a group on one manifold.
   const auto = groups
-    .filter((r) => r.group.assignment?.target === undefined)
+    .filter((r) => !r.group.lock && r.group.assignment?.target === undefined)
     .sort((a, b) => b.floor - a.floor)
   for (const row of auto) {
     if (!row.floor) continue
@@ -255,7 +291,7 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     fill(row)
   }
   for (const row of groups) {
-    if (row.contactError) continue
+    if (row.contactError || row.group.lock) continue
     if (!row.floor) row.warning = 'No usable area remains after exclusions.'
     else if (!row.count) row.warning = 'Connection lengths exhaust the loop limit.'
     else if (row.group.assignment?.target === null) {

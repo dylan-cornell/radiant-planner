@@ -4,7 +4,20 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.5.2 · Routing feeds around floor loops** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.6.0 · Manual loop editing, route locks and validation** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Editing and locking tubing
+
+1. Open **Routes** and choose **Edit** beside a numbered loop. In **Floor**, drag a straight pass sideways. **Add jog** offsets the middle third of a pass. Select the new parallel section to move or remove the jog.
+2. Select **Supply** or **Return** to drag a feed point. **Add point** inserts a waypoint and **Remove** deletes one. The manifold and the two floor connections stay attached. Drag empty space to pan. Use zoom, the selection arrows and the 1 inch or 10 mm movement buttons for precise changes. Use the loop selector to adjust several circuits in one group before saving. Undo and redo work across those edits.
+3. Review the total length and tightest floor bend. **Keep & lock group** returns to the preview. You can also **Lock** a generated group directly. Choose **Show on plan** to save. **Back** discards the current group edits and **Cancel** discards all preview changes.
+4. **Unlock** regenerates the whole group, including its manual changes, using the selected pattern. Apply with **Show on plan**. Main Undo restores the preceding project. **Hide routes** keeps the locks.
+
+A lock stores the group's floor runs, feed paths, pattern, original spacing, manifold and ports in the project file. Other groups can regenerate around it. Floor-only locks remain unconnected until you unlock them. If a new keep-out, a boundary change or a moved or removed manifold invalidates the layout, the planner suspends the affected group. Restore the earlier conditions or unlock the group in **Routes**.
+
+### Validation
+
+Manual edits check the centerlines for self-intersections, crossings between runs and feeds, group boundaries, keep-outs and length limits. The group needs complete connections to lock a manifold assignment. An exterior feed or overlapping feeds may prevent locking. Enter a manufacturer-specified **Min. floor bend radius** under **Piping → PEX defaults** or the group's custom PEX settings. Zero leaves the radius check off. The editor checks the rounded floor turns only. Verify feed bends, actual pipe clearances, heating coverage and hydraulic requirements separately.
 
 ## Manifold contact
 
@@ -18,7 +31,7 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 1. Place manifolds and set PEX spacing, length limits and per-end allowances in **Piping**. Choose **Auto-generate groups** and apply the preview, or draw your own groups. With no manifold you can still preview floor runs.
 2. Select **Routes** above the bottom room bar on mobile or beside Auto-generate groups on desktop. Switch between **Spiral** and **Serpentine**. Tap a group name to zoom in. Follow the solid orange supply line from the manifold and the dashed blue return line back. The two pipes connecting a floor run to the manifold are its leads.
-3. Review each numbered run, manifold, port and total against the length limit. Red runs exceed that limit. Split the group or change the manifold location and check again. Review any gaps, unassigned ports or disconnected runs.
+3. Review each numbered run, manifold, port and total against the length limit. Red runs exceed that limit or have a floor bend below the configured minimum. Split the group or change the manifold location and check again. Review any gaps, unassigned ports or disconnected runs.
 4. **Show on plan** puts the routes in the Piping view and SVG export. Tap a group or manifold in Piping to highlight its runs. Switching to Heating lets you edit boundaries. The project saves the pattern and recalculates routes after edits. **Routes → Clear routes** leaves the groups and PEX settings intact.
 
 Rectangular groups are divided into strips using the estimated loop count. Spiral interleaves inward and outward passes with both ends on the same side. Serpentine alternates parallel passes. The planner centers whole passes at the requested spacing, so edge gaps vary. Irregular groups and groups affected by keep-outs use clipped serpentine passes. The planner insets the usable area by half the spacing and leaves separate runs where it cannot join passes. Narrow sections may be missed. Check assignments for any separate runs.
@@ -38,7 +51,7 @@ For irregular areas, keep-outs and remote connections, the planner tries perimet
 Choose **Auto-generate groups** beside the bottom room bar on phones and tablets, or at the top of the right panel on desktop. Draw at least one room to enable it. The preview fills uncovered portions of the floor and shows net areas and estimated loop counts. Keep-outs and their clearances remain separate and reduce the net heating area. Fully excluded areas are skipped.
 
 - **Split large areas by estimated loop length** targets one loop per group. With a manifold present, splitting starts enabled. The generator budgets both leads. With contact disabled it splits by room and can give a distant portion less floor area when the leads use more of its loop limit. Port availability, irregular boundaries and actual routing can change the final loop count. Without a manifold, estimates omit travel.
-- **Replace existing groups** is off by default. Turning it on also replaces the old groups’ custom PEX settings and port assignments. Rooms, keep-outs, manifolds and project defaults stay in place.
+- **Replace existing groups** is off by default. Turning it on replaces unlocked groups and their custom PEX settings and port assignments. Locked groups stay in place. Rooms, keep-outs, manifolds and project defaults stay in place.
 - **Apply** creates regular editable groups. Drag their edges or corners in Heating, edit names and dimensions, or change PEX settings and assignments in Piping. Later edits never trigger regeneration. Use Undo to reverse the entire generation step.
 
 ## Planning the piping
@@ -48,7 +61,7 @@ Choose **Auto-generate groups** beside the bottom room bar on phones and tablets
 3. Set **PEX defaults** or open a group and enable **Custom PEX settings**. The initial values of ½″ PEX, 9 in spacing, a 300 ft limit and zero extra length are editable examples. Select manufacturer limits appropriate to your installation. Size is recorded for reference and does not set the hydraulic limits.
 4. Open **Group assignments** to select a manifold or leave it on Auto. Expand **Loop ports** to reserve a particular port. Choosing a port also fixes that group to the current manifold. Warnings identify unavailable ports, insufficient capacity and connections beyond the loop limit.
 
-Manual assignments take priority. Auto processes groups in descending order of estimated floor tubing and compares combined lead lengths and allowances across reachable manifolds with enough free ports for the full group. Removing a manifold leaves its manually assigned groups unassigned. Auto groups recalculate when the layout changes.
+Locked ports have first priority, followed by manual assignments. Auto processes groups in descending order of estimated floor tubing and compares combined lead lengths and allowances across reachable manifolds with enough free ports for the full group. Removing a manifold leaves its manually assigned groups unassigned. Auto groups recalculate when the layout changes.
 
 ### Reading the preliminary estimates
 

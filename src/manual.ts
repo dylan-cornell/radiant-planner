@@ -1,0 +1,195 @@
+import { lockedLoops } from './routes.ts'
+import type { Pattern, Plan, Point, Room } from './model.ts'
+import type { Loop, Route } from './routes.ts'
+import { pathInside, requiresContact } from './connections.ts'
+import { connectionRegion } from './geometry.ts'
+import { crossesFloor, feedConflict, intersects } from './crossings.ts'
+
+export type RunPath = { points: Point[]; leads: Point[][] }
+export type RouteLock = {
+  pattern: Pattern
+  spacing: number
+  manifold?: string
+  ports: number[]
+  runs: RunPath[]
+}
+
+const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
+export function snapshot(route: Route): RouteLock {
+  return {
+    pattern: route.pattern,
+    spacing: route.row.group.lock?.spacing ?? route.row.pex.spacing,
+    manifold: route.row.manifold?.id,
+    ports: route.loops.map((l) => l.port ?? 0),
+    runs: route.loops.map(({ points, leads }) => ({ points, leads })),
+  }
+}
+
+export function withLock(plan: Plan, id: string, lock?: RouteLock): Plan {
+  return { ...plan, zones: plan.zones?.map((g) => (g.id === id ? { ...g, lock } : g)) }
+}
+
+// Store coordinates only. Never trust saved SVG, totals, or derived checks.
+export function validLock(lock: RouteLock) {
+  if (
+    !lock ||
+    !['spiral', 'serpentine'].includes(lock.pattern) ||
+    !Number.isFinite(lock.spacing) ||
+    lock.spacing < 1 ||
+    lock.spacing > 48 ||
+    (lock.manifold !== undefined && (typeof lock.manifold !== 'string' || !lock.manifold)) ||
+    !Array.isArray(lock.runs) ||
+    !lock.runs.length ||
+    lock.runs.length > 48 ||
+    !Array.isArray(lock.ports) ||
+    lock.ports.length !== lock.runs.length ||
+    !lock.ports.every((n) => (lock.manifold ? Number.isInteger(n) && n >= 1 && n <= 48 : n === 0)) ||
+    (lock.manifold && new Set(lock.ports).size !== lock.ports.length)
+  )
+    return false
+  let count = 0
+  function path(points: Point[]) {
+    if (!Array.isArray(points) || points.length < 2 || (count += points.length) > 4096) return false
+    return points.every(
+      (p, i) =>
+        p &&
+        [p.x, p.y].every((n) => Number.isFinite(n) && Math.abs(n) < 1e6) &&
+        (!i || distance(points[i - 1], p) > 1e-6),
+    )
+  }
+  return lock.runs.every(
+    (r) =>
+      r &&
+      path(r.points) &&
+      Array.isArray(r.leads) &&
+      r.leads.length === (lock.manifold ? 2 : 0) &&
+      r.leads.every(path),
+  )
+}
+
+// A floor pass slides normal to its direction. Moving both corners together
+// retains square turns, including for a rotated serpentine field.
+export function slide(points: Point[], index: number, delta: Point) {
+  const a = points[index],
+    b = points[index + 1],
+    len = distance(a, b)
+  if (!len) return points
+  const x = (a.y - b.y) / len,
+    y = (b.x - a.x) / len
+  const shift = delta.x * x + delta.y * y
+  return points.map((p, i) =>
+    i === index || i === index + 1 ? { x: p.x + x * shift, y: p.y + y * shift } : p,
+  )
+}
+
+export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
+  if (part !== 0) return { ...run, leads: run.leads.map((p, i) => (i === part - 1 ? path : p)) }
+  const leads = run.leads.map((ps, i) =>
+    ps.map((p, j) => (i === 0 && j === ps.length - 1 ? path[0] : i === 1 && !j ? path.at(-1)! : p)),
+  )
+  return { points: path, leads }
+}
+
+type Edge = [Point, Point]
+const segments = (ps: Point[]) => ps.slice(1).map((p, i): Edge => [ps[i], p])
+
+function pathProblem(ps: Point[], floor: boolean) {
+  for (let i = 1; i < ps.length - 1; i++) {
+    const a = ps[i - 1],
+      b = ps[i],
+      c = ps[i + 1]
+    const cosine =
+      ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)) / (distance(a, b) * distance(b, c))
+    if (cosine < -0.999999) return 'A pipe doubles back. Move the segment or remove the point.'
+    if (floor && Math.abs(cosine) > 1e-6 && cosine < 0.999999) return 'Floor turns must stay square.'
+  }
+  const edges = segments(ps)
+  for (let i = 0; i < edges.length; i++)
+    for (let j = 0; j < i - 1; j++)
+      if (intersects(...edges[i], ...edges[j]))
+        return 'A pipe crosses itself. Move the selected section.'
+  return ''
+}
+
+export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
+  const m = plan.manifolds?.find((m) => m.id === lock.manifold)
+  if (lock.manifold && !m) return 'The locked manifold was removed.'
+  const zones = plan.zones ?? []
+  const local = pathInside(connectionRegion([group], zones, 0).free)
+  const feeds = requiresContact(plan) ? local : pathInside(connectionRegion(plan.rooms, zones, 0).free)
+  const previous: Point[][] = []
+  for (const [i, l] of loops.entries()) {
+    const issue = pathProblem(l.points, true)
+    if (issue) return issue
+    if (!local(l.points) || l.bends.some((chord) => !local(chord)))
+      return 'Floor tubing leaves the group or enters a keep-out or its clearance.'
+    const others = loops.slice(0, i)
+    if (
+      crossesFloor(l.points, l.start, others) ||
+      l.bends.some((chord) => crossesFloor(chord, l.start, others))
+    )
+      return 'Two floor runs cross or touch.'
+    for (const [j, path] of l.leads.entries()) {
+      const terminal = j ? l.end : l.start
+      const outward = j ? path.slice().reverse() : path
+      if (!m || distance(outward[0], m) > 1e-6) return 'The manifold moved away from the locked feeds.'
+      if (distance(outward.at(-1)!, terminal) > 1e-6) return 'A feed is detached from its floor run.'
+      const error = pathProblem(path, false)
+      if (error) return error
+      if (!feeds(path)) return 'A feed leaves the allowed area or enters a keep-out.'
+      if (crossesFloor(path, terminal, loops)) return 'A feed crosses a floor run.'
+      if (previous.some((p) => feedConflict(p, outward)))
+        return 'Two feeds cross or overlap away from the manifold.'
+      previous.push(outward)
+    }
+  }
+  return ''
+}
+
+// Offset the middle third. This gives the user a new parallel pass and
+// two square turns to drag independently around an obstacle.
+export function jog(points: Point[], i: number, offset: number) {
+  const a = points[i],
+    b = points[i + 1]
+  const step = (n: number) => ({ x: a.x + n * (b.x - a.x), y: a.y + n * (b.y - a.y) })
+  const p = step(1 / 3),
+    q = step(2 / 3)
+  const scale = offset / distance(a, b)
+  const shifted = slide([p, q], 0, { x: (a.y - b.y) * scale, y: (b.x - a.x) * scale })
+  return [...points.slice(0, i + 1), p, ...shifted, q, ...points.slice(i + 1)]
+}
+
+export function review(plan: Plan, routes: Route[], route: Route, lock: RouteLock) {
+  if (
+    lock.runs.some((r) =>
+      [r.points, ...r.leads].some((path) => path.some((p, i) => i && distance(p, path[i - 1]) <= 1e-6)),
+    )
+  )
+    return { error: 'A segment has no length. Move it or undo the change.', loops: [] }
+  if (!validLock(lock))
+    return { error: 'Check port assignments and keep the group under 4,096 route points.', loops: [] }
+  const { row } = route
+  const loops = lockedLoops(row, lock)
+  const error = lockProblem(plan, row.group, lock, loops)
+  if (error) return { error, loops }
+  const others = routes.filter((r) => r !== route).flatMap((r) => r.loops)
+  const feeds = loops.flatMap((l) => l.leads.map((p, i) => (i ? p.slice().reverse() : p)))
+  for (const l of others) {
+    if (
+      l.leads.some(
+        (path, j) =>
+          crossesFloor(path, j ? l.end : l.start, loops) ||
+          feeds.some((p) => feedConflict(p, j ? path.slice().reverse() : path)),
+      )
+    )
+      return { error: 'This layout conflicts with a feed in another group.', loops }
+  }
+  if (loops.some((l) => l.leads.some((path, j) => crossesFloor(path, j ? l.end : l.start, others))))
+    return { error: 'A feed crosses another group’s floor run.', loops }
+  const over = loops.findIndex((l) => l.over)
+  if (over !== -1) return { error: 'Run ' + (over + 1) + ' exceeds the loop length limit.', loops }
+  const tight = loops.findIndex((l) => l.tight)
+  if (tight !== -1)
+    return { error: 'Run ' + (tight + 1) + ' has a floor bend below the minimum radius.', loops }
+  return { error: '', loops }
+}
