@@ -1,0 +1,161 @@
+// All coordinates are in inches. Conversion only happens at the display boundary.
+export type Point = { x: number; y: number }
+export type Side = 'n' | 's' | 'e' | 'w'
+export type Opening = { kind: 'door' | 'window'; side: Side; fraction: number; width: number }
+export type Room = Point & { name: string; id: string; w: number; h: number; openings: Opening[] }
+export type Plan = { name: string; rooms: Room[] }
+export type Units = 'ft' | 'm'
+export const blank: Plan = { name: 'Untitled plan', rooms: [] }
+export const sample: Plan = {
+  name: 'Main floor',
+  rooms: [
+    {
+      name: 'Living Room',
+      id: 'living',
+      x: 0,
+      y: 0,
+      w: 240,
+      h: 216,
+      openings: [
+        { side: 'n', kind: 'window', fraction: 0.5, width: 78 },
+        { side: 'w', kind: 'window', fraction: 0.48, width: 68 },
+        { side: 's', kind: 'door', fraction: 0.24, width: 36 },
+        { side: 's', kind: 'window', fraction: 0.73, width: 54 },
+      ],
+    },
+    {
+      name: 'Kitchen',
+      id: 'kitchen',
+      x: 240,
+      y: 0,
+      w: 156,
+      h: 120,
+      openings: [
+        { side: 'n', kind: 'window', fraction: 0.5, width: 60 },
+        { side: 'w', kind: 'door', fraction: 0.68, width: 36 },
+      ],
+    },
+    {
+      name: 'Office',
+      id: 'office',
+      x: 240,
+      y: 120,
+      w: 156,
+      h: 120,
+      openings: [
+        { side: 'e', kind: 'window', fraction: 0.46, width: 54 },
+        { side: 'w', kind: 'door', fraction: 0.28, width: 36 },
+      ],
+    },
+  ],
+}
+export const right = (r: Room) => r.x + r.w
+export const bottom = (r: Room) => r.y + r.h
+const overlap = (a: number, b: number, c: number, d: number) => Math.min(b, d) - Math.max(a, c) > 1e-6
+export function conflict(rooms: Room[]) {
+  return rooms.some((a, i) =>
+    rooms
+      .slice(i + 1)
+      .some((b) => overlap(a.x, right(a), b.x, right(b)) && overlap(a.y, bottom(a), b.y, bottom(b))),
+  )
+}
+export const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
+export const minSize = 12
+export function bounds(rooms: Room[]) {
+  const x = Math.min(...rooms.map((r) => r.x)),
+    y = Math.min(...rooms.map((r) => r.y))
+  return { x, y, w: Math.max(...rooms.map(right)) - x, h: Math.max(...rooms.map(bottom)) - y }
+}
+export function area(n: number, u: Units) {
+  return +(n * (u === 'ft' ? 1 / 144 : 0.0254 ** 2)).toFixed(u === 'ft' ? 2 : 3) + ' ' + u + '²'
+}
+export function length(n: number, u: Units) {
+  if (u === 'm') return +(n * 0.0254).toFixed(3) + ' m'
+  const inches = Math.round(n * 100) / 100
+  return Math.floor(inches / 12) + '′ ' + +(inches % 12).toFixed(2) + '″'
+}
+export function parseLength(text: string, u: Units) {
+  const value = text.trim().replace(/[′’]/g, "'").replace(/[″”]/g, '"').replace(/,/g, '.')
+  if (u === 'm') return /^\d*\.?\d+\s*m?$/.test(value) ? parseFloat(value) / 0.0254 : NaN
+  const m = value.match(/^(?:(\d+)\s*'\s*)?(?:(\d*\.?\d+)\s*(")?)?$/)
+  if (!m || (!m[1] && !m[2])) return NaN
+  return Number(m[1] || 0) * 12 + Number(m[2] || 0) * (m[1] || m[3] ? 1 : 12)
+}
+// Moving a shared wall changes the adjoining rooms while keeping their far walls fixed.
+export function resize(
+  rooms: Room[],
+  r: Room,
+  handle: string,
+  dx: number,
+  dy: number,
+  linked = true,
+): Room[] {
+  return rooms.map((b) => {
+    let { x, y } = b,
+      endX = right(b),
+      endY = bottom(b)
+    if (b.id === r.id) {
+      if (handle.includes('w')) x += dx
+      if (handle.includes('e')) endX += dx
+      if (handle.includes('n')) y += dy
+      if (handle.includes('s')) endY += dy
+    } else if (linked) {
+      if (overlap(b.y, endY, r.y, bottom(r))) {
+        if (handle.includes('w') && near(endX, r.x)) endX += dx
+        if (handle.includes('e') && near(x, right(r))) x += dx
+      }
+      if (overlap(b.x, right(b), r.x, right(r))) {
+        if (handle.includes('n') && near(endY, r.y)) endY += dy
+        if (handle.includes('s') && near(y, bottom(r))) y += dy
+      }
+    }
+    return { ...b, x, y, w: endX - x, h: endY - y }
+  })
+}
+export function valid(rooms: Room[]) {
+  return (
+    rooms.every(
+      (r) =>
+        r.w >= minSize &&
+        r.h >= minSize &&
+        r.w <= 12000 &&
+        r.h <= 12000 &&
+        Math.abs(r.x) < 1e6 &&
+        Math.abs(r.y) < 1e6,
+    ) && !conflict(rooms)
+  )
+}
+export function readPlan(data: unknown): Plan {
+  const p = data as Plan
+  if (
+    !p ||
+    typeof p.name !== 'string' ||
+    !Array.isArray(p.rooms) ||
+    p.rooms.length > 250 ||
+    !p.rooms.every(
+      (r: Room) =>
+        r &&
+        typeof r.name === 'string' &&
+        typeof r.id === 'string' &&
+        !!r.id &&
+        [r.x, r.y, r.h, r.w].every(Number.isFinite) &&
+        Array.isArray(r.openings) &&
+        r.openings.length <= 100 &&
+        r.openings.every(
+          (o) =>
+            ['door', 'window'].includes(o.kind) &&
+            ['n', 's', 'w', 'e'].includes(o.side) &&
+            Number.isFinite(o.width) &&
+            o.width > 0 &&
+            Number.isFinite(o.fraction) &&
+            o.fraction >= 0 &&
+            o.fraction <= 1,
+        ),
+    ) ||
+    new Set(p.rooms.map((r) => r.id)).size !== p.rooms.length ||
+    !valid(p.rooms)
+  )
+    throw Error('Invalid floor plan')
+  return p
+}
