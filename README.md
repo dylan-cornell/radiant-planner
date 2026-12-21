@@ -4,11 +4,19 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.3 · Manifolds and PEX planning** — Start with the three-room sample, open an existing v0.1 or v0.2 file, or create a blank plan from the plan-name menu. This release estimates tubing and reserves ports. Route generation is scheduled for v0.4.
+**v0.3.1 · Editable automatic heating groups** — Start with the three-room sample, open an existing v0.1 or v0.2 file, or create a blank plan from the plan-name menu. This release estimates tubing and reserves ports. Route generation is scheduled for v0.4.
+
+## Generating editable groups
+
+Choose **Auto-generate groups** from Floor plan, Heating or Piping. The preview fills uncovered portions of each room and shows net areas and estimated loop counts. Keep-outs and their clearances remain separate and reduce the net heating area. Fully excluded areas are skipped.
+
+- **Split large areas by estimated loop length** targets one loop per group. The generator divides the longer dimension first and balances usable area, using the project PEX defaults and straight-line distance to the nearest manifold. Port availability, irregular boundaries and actual routing can change the final loop count. Without a manifold, estimates omit travel.
+- **Replace existing groups** is off by default. Turning it on also replaces the old groups’ custom PEX settings and port assignments. Rooms, keep-outs, manifolds and project defaults stay in place.
+- **Apply** creates regular editable groups. Drag their edges or corners in Heating, edit names and dimensions, or change PEX settings and assignments in Piping. Later edits never trigger regeneration. Use Undo to reverse the entire generation step.
 
 ## Planning the piping
 
-1. Select a room and choose **Create group from room**, or draw custom groups as described below.
+1. Use **Auto-generate groups**, select a room and choose **Create group from room**, or draw a custom group.
 2. Choose **Manifold** and tap inside or outside the floor. Repeat for additional manifolds. In **Piping**, drag a marker to move it, or select it to rename, rotate or change its port count. Each numbered port represents a supply and return pair. Marker dimensions are schematic.
 3. Set **PEX defaults** or open a group and enable **Custom PEX settings**. The initial values of ½″ PEX, 9 in spacing, a 300 ft limit and zero extra length are editable examples. Select manufacturer limits appropriate to your installation. Size is recorded for reference and does not set the hydraulic limits.
 4. Open **Group assignments** to select a manifold or leave it on Auto. Expand **Loop ports** to reserve a particular port. Choosing a port also fixes that group to the current manifold. Warnings identify unavailable ports, insufficient capacity and connections beyond the loop limit.

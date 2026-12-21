@@ -167,3 +167,57 @@ export function labelPoint(r: Room, obstacles: Room[]) {
     }
   return point
 }
+
+function pathBounds(paths: C.Paths) {
+  const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
+  for (const ring of paths)
+    for (const { X, Y } of ring) {
+      b.left = Math.min(b.left, X)
+      b.right = Math.max(b.right, X)
+      b.top = Math.min(b.top, Y)
+      b.bottom = Math.max(b.bottom, Y)
+    }
+  return b
+}
+
+// Cut both sides at the same integer coordinate so shared edges coincide.
+function divide(paths: C.Paths, axis: 'x' | 'y', value: number) {
+  const { left, top, right, bottom } = pathBounds(paths)
+  const cut = Math.round(value * scale)
+  const x = axis === 'x' ? cut : right + 1,
+    y = axis === 'y' ? cut : bottom + 1
+  const mask = [
+    [
+      { X: left - 1, Y: top - 1 },
+      { X: x, Y: top - 1 },
+      { X: x, Y: y },
+      { X: left - 1, Y: y },
+    ],
+  ]
+  return [clip(paths, mask, C.ClipType.ctIntersection), clip(paths, mask)]
+}
+
+function outlines(paths: C.Paths) {
+  return paths.map((contour) => contour.map((p) => ({ x: p.X / scale, y: p.Y / scale })))
+}
+
+export function remainingOutlines(room: Room, existing: Room[]): Point[][] {
+  const original = path(room)
+  const remainder = clip([original], existing.map(path))
+  // The editor stores simple polygons. Open an enclosed hole by cutting
+  // through it, retaining the negative rings until the cut is complete.
+  function openHoles(paths: C.Paths, depth: number): Point[][] {
+    const hole = paths.find((ring) => !C.Clipper.Orientation(ring))
+    if (!hole) return outlines(paths)
+    if (depth > existing.length + 1)
+      throw Error('Could not separate the enclosed groups. Adjust a boundary and try again.')
+    const b = pathBounds([hole])
+    const mid = (b.left + b.right) / (2 * scale)
+    return divide(paths, 'x', mid).flatMap((part) => openHoles(part, depth + 1))
+  }
+  return openHoles(remainder, 0)
+}
+
+export function splitOutlines(room: Room, axis: 'x' | 'y', value: number) {
+  return divide([path(room)], axis, value).map(outlines)
+}

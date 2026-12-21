@@ -1,0 +1,200 @@
+import { useMemo, useState } from 'react'
+import { Check, TriangleAlert } from 'lucide-react'
+import { area, bounds } from './model.ts'
+import type { Plan, Room, Units } from './model.ts'
+import { color, vertices, labelPoint, clearancePaths } from './geometry.ts'
+import { suggestGroups } from './grouping.ts'
+
+function Diagram({ plan, added }: { plan: Plan; added: Room[] }) {
+  const b = bounds(plan.rooms)
+  const zones = plan.zones ?? []
+  const exclusions = zones.filter((g) => g.kind === 'keepout')
+  const scale = Math.min(452 / b.w, 180 / b.h)
+  const x = (n: number) => (n - b.x - b.w / 2) * scale + 238
+  const y = (n: number) => (n - b.y - b.h / 2) * scale + 102
+  const points = (room: Room) =>
+    vertices(room)
+      .map((p) => x(p.x) + ',' + y(p.y))
+      .join(' ')
+  return (
+    <svg
+      className="groupDiagram"
+      viewBox="0 0 476 204"
+      role="img"
+      aria-label="Proposed groups numbered on the floor plan"
+    >
+      <defs>
+        <pattern id="previewHatch" width="6" height="6" patternUnits="userSpaceOnUse">
+          <rect width="6" height="6" fill="#ffe7e7" />
+          <path d="M0 6L6 0" stroke="#bb3344" strokeWidth="1.5" />
+        </pattern>
+      </defs>
+      {plan.rooms.map((r) => (
+        <polygon key={r.id} points={points(r)} stroke="#283548" strokeWidth="3" fill="white" />
+      ))}
+      {zones
+        .filter((g) => g.kind === 'group')
+        .map((g) => {
+          const isNew = added.includes(g)
+          return (
+            <polygon
+              key={g.id}
+              points={points(g)}
+              strokeWidth="1.8"
+              stroke={isNew ? color(g) : '#748295'}
+              fill={isNew ? color(g) : '#748295'}
+              fillOpacity={isNew ? 0.24 : 0.14}
+              strokeDasharray={isNew ? undefined : '4 3'}
+            />
+          )
+        })}
+      {exclusions.map((r) => (
+        <g key={r.id}>
+          {r.clearance
+            ? clearancePaths(r).map((pts, i) => (
+                <polygon
+                  key={i}
+                  points={pts.map((p) => x(p.x) + ',' + y(p.y)).join(' ')}
+                  fill="#c83b491f"
+                  stroke="#c83b49"
+                  strokeDasharray="3 3"
+                />
+              ))
+            : null}
+          <polygon points={points(r)} fill="url(#previewHatch)" stroke="#c83b49" />
+        </g>
+      ))}
+      {added.map((g, i) => {
+        const p = labelPoint(g, exclusions)
+        if (!p || Math.min(g.w, g.h) * scale < 19) return null
+        return (
+          <g key={g.id} transform={'translate(' + x(p.x) + ' ' + y(p.y) + ')'}>
+            <circle r="10" fill={color(g)} />
+            <text textAnchor="middle" y="4" fontSize="11" fontWeight="600" fill="white">
+              {i + 1}
+            </text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+export function GroupPreview({
+  plan,
+  units,
+  apply,
+  cancel,
+}: {
+  plan: Plan
+  units: Units
+  apply: (next: Plan, firstId: string) => void
+  cancel: () => void
+}) {
+  const [replace, setReplace] = useState(false)
+  const [split, setSplit] = useState(false)
+  const count = plan.zones?.filter((r) => r.kind === 'group').length ?? 0
+  const result = useMemo(() => {
+    try {
+      return suggestGroups(plan, { replace, split })
+    } catch (error) {
+      return error instanceof Error ? error : new Error('Could not generate these groups.')
+    }
+  }, [plan, replace, split])
+  const preview = result instanceof Error ? undefined : result
+  const added = preview?.added ?? []
+  const rows = preview?.circuits.groups.filter((row) => added.includes(row.group)) ?? []
+  const warnings = plan.manifolds?.length && preview?.circuits.groups.some((r) => r.warning)
+  const multi = split && rows.some((row) => row.count !== 1)
+  const remaining = preview?.stats.remaining ?? 0
+  return (
+    <div className="groupPreview">
+      <p>
+        Follow room outlines and deduct keep-outs and their clearances. You can edit every group after
+        applying.
+      </p>
+      <label className="groupChoice">
+        <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+        Split large areas by estimated loop length
+      </label>
+      {split && (
+        <p>
+          Targets one loop per group using PEX defaults
+          {plan.manifolds?.length
+            ? ' and straight-line travel to the nearest manifold.'
+            : '. Add a manifold to include travel.'}
+        </p>
+      )}
+      {count > 0 && (
+        <>
+          <label className="groupChoice">
+            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+            Replace existing groups ({count})
+          </label>
+          <p className={replace ? 'issue' : ''}>
+            {replace
+              ? 'Applying removes the current groups, their PEX overrides and port assignments.'
+              : 'Existing groups stay in place, shown in gray. Only uncovered areas will be filled.'}
+          </p>
+        </>
+      )}
+      {result instanceof Error && <p className="issue">{result.message}</p>}
+      {preview && (
+        <>
+          <Diagram plan={preview.proposed} added={added} />
+          {added.length > 0 ? (
+            <>
+              <div className="groupTable">
+                {rows.map(({ group, count }, i) => (
+                  <div className="proposal" key={group.id}>
+                    <b style={{ background: color(group) }}>{i + 1}</b>
+                    <span title={group.name}>{group.name}</span>
+                    <small>{area(preview.stats.usable.get(group.id) ?? 0, units)}</small>
+                    <small>
+                      {count ? '~' + count + (count === 1 ? ' loop' : ' loops') : 'Check limit'}
+                    </small>
+                  </div>
+                ))}
+              </div>
+              {multi && (
+                <p className="issue">
+                  Some areas could not be split into single-loop groups. Review them in Piping.
+                </p>
+              )}
+              {warnings ? (
+                <p className="issue">
+                  <TriangleAlert size={15} /> Review manifold capacity and assignments in Piping.
+                </p>
+              ) : null}
+            </>
+          ) : (
+            !remaining && (
+              <p>
+                {preview.stats.available < 0.001
+                  ? 'No usable floor remains after keep-outs.'
+                  : 'All available floor area already belongs to groups.'}
+              </p>
+            )
+          )}
+          {remaining > 0.01 && (
+            <p className="issue">
+              {area(remaining, units)} remains uncovered. Review narrow gaps or complex edges on the
+              plan.
+            </p>
+          )}
+        </>
+      )}
+      <div className="groupActions">
+        <button onClick={cancel}>Cancel</button>
+        <button
+          className="primary"
+          disabled={!added.length}
+          onClick={() => preview && added.length && apply(preview.proposed, added[0].id)}
+        >
+          <Check size={16} />
+          {replace ? 'Replace with' : 'Apply'} {added.length} {added.length === 1 ? 'group' : 'groups'}
+        </button>
+      </div>
+    </div>
+  )
+}

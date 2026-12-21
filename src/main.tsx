@@ -1,3 +1,5 @@
+import { GroupPreview } from './GroupPreview.tsx'
+import { WandSparkles } from 'lucide-react'
 import { schedule, withoutManifold, maxManifolds } from './piping.ts'
 import type { Manifold } from './piping.ts'
 import { PipingPanel } from './PipingPanel.tsx'
@@ -339,6 +341,16 @@ function App() {
     setLayer(toHeating ? 'heating' : 'rooms')
     select((toHeating ? plan.zones : plan.rooms)?.[0]?.id || '')
   }
+  const autoButton = (
+    <button
+      className="autoGroups"
+      disabled={!plan.rooms.length}
+      onClick={() => setModal('Auto-generate groups')}
+    >
+      <WandSparkles size={16} />
+      Auto-generate groups
+    </button>
+  )
   function addRoom() {
     changeTool('draw')
     notify('Drag on empty grid space to draw a room.')
@@ -593,6 +605,7 @@ function App() {
           {piping ? (
             <PipingPanel
               plan={plan}
+              autoButton={autoButton}
               units={units}
               schedule={circuits}
               id={id}
@@ -626,6 +639,7 @@ function App() {
                     <X />
                   </button>
                 </div>
+                {heating && autoButton}
                 <div className="roomList">
                   {heating && !list.length && (
                     <p>
@@ -682,9 +696,12 @@ function App() {
                     </div>
                   </div>
                 ) : (
-                  <div className="total">
-                    Total floor area<strong>{total}</strong>
-                  </div>
+                  <>
+                    <div className="total">
+                      Total floor area<strong>{total}</strong>
+                    </div>
+                    {autoButton}
+                  </>
                 )}
               </section>
               <section className="properties">
@@ -896,7 +913,12 @@ function App() {
           {message}
         </div>
       )}
-      <dialog ref={dialog} onCancel={() => setModal('')}>
+      <dialog
+        className={modal === 'Auto-generate groups' ? 'generateDialog' : ''}
+        aria-label={modal}
+        ref={dialog}
+        onCancel={() => setModal('')}
+      >
         <div className="heading">
           <h2>{modal}</h2>
           <div className="spacer" />
@@ -904,7 +926,24 @@ function App() {
             <X />
           </button>
         </div>
-        {modal === 'Editor help' ? (
+        {modal === 'Auto-generate groups' ? (
+          <GroupPreview
+            plan={plan}
+            units={units}
+            cancel={() => setModal('')}
+            apply={(next, firstId) => {
+              commit(next)
+              setModal('')
+              changeTool('select')
+              setLayer('heating')
+              select(firstId)
+              canvas.current?.fit(allShapes(next))
+              notify(
+                'Groups applied. Drag a boundary to edit, or use Undo to restore the previous layout.',
+              )
+            }}
+          />
+        ) : modal === 'Editor help' ? (
           <>
             <p>
               <strong>Select</strong> a room and drag its outline to move a wall. Shared walls adjust
@@ -922,6 +961,11 @@ function App() {
             <p>
               <strong>Polygon</strong> draws a custom room. Tap corners and finish at the first point or
               press Finish. Drag a square to move one corner, or a circle to move an edge.
+            </p>
+            <p>
+              <strong>Auto-generate groups</strong> fills uncovered areas by room. Choose the optional
+              split to target one estimated loop per group. Apply the preview and edit the groups in
+              Heating. One Undo restores your prior plan.
             </p>
             <p>
               <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a tapped

@@ -14,6 +14,7 @@ import type { Assignment, CircuitPlan, Manifold, Pex, Schedule } from './piping.
 import type { Plan, Room, Units } from './model.ts'
 
 type PanelProps = {
+  autoButton: React.ReactNode
   plan: Plan
   units: Units
   schedule: Schedule
@@ -376,6 +377,7 @@ export function PipingPanel(props: PanelProps) {
           <h2>Group assignments</h2>
           <b>{groups.length}</b>
         </div>
+        {props.autoButton}
         {!groups.length ? (
           <p>Create a heating group with the Group tool or from a room’s properties.</p>
         ) : (

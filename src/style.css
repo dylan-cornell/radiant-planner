@@ -1211,3 +1211,122 @@ details.defaults,
     box-shadow: 0 -14px 0 white;
   }
 }
+.autoGroups {
+  width: 100%;
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: #c54010;
+  border: 1px solid #ffc9ad;
+  background: #fff6ef;
+  min-height: 38px;
+  font-weight: 610;
+}
+.autoGroups:hover:not(:disabled) {
+  background: #ffeade;
+}
+.generateDialog {
+  width: 530px;
+  max-height: 94dvh;
+}
+.generateDialog .heading {
+  margin-bottom: 8px;
+}
+.generateDialog h2 {
+  font-size: 18px;
+}
+.groupDiagram {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f6f8fb;
+  margin: 15px 0 10px;
+}
+.groupChoice {
+  display: flex;
+  align-items: center;
+  color: #243247;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  min-height: 32px;
+}
+.groupChoice input {
+  accent-color: var(--accent);
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.groupPreview p {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 6px 0 12px;
+}
+.groupPreview .issue {
+  color: #97400d;
+  background: #fff3e9;
+  border-radius: 6px;
+  padding: 9px;
+}
+.groupPreview .issue svg {
+  vertical-align: middle;
+}
+.groupTable {
+  overflow-y: auto;
+  max-height: 21vh;
+  scrollbar-width: thin;
+}
+.proposal {
+  display: grid;
+  grid-template-columns: 22px 1fr auto 70px;
+  align-items: center;
+  gap: 10px;
+  min-height: 35px;
+  font-size: 13px;
+}
+.proposal b {
+  color: white;
+}
+.proposal span {
+  font-weight: 560;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.proposal small {
+  text-align: right;
+}
+.groupActions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 16px;
+  background: white;
+}
+.groupActions .primary {
+  width: auto;
+  margin: 0;
+}
+@media (max-width: 530px) {
+  .generateDialog {
+    padding: 16px;
+  }
+  .proposal {
+    grid-template-columns: 21px 1fr auto 58px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .proposal small {
+    font-size: 11px;
+  }
+  .groupActions {
+    gap: 4px;
+  }
+  .groupActions button {
+    font-size: 13px;
+  }
+}
