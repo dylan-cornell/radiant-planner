@@ -4,11 +4,11 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.3.1 · Editable automatic heating groups** — Start with the three-room sample, open an existing v0.1 or v0.2 file, or create a blank plan from the plan-name menu. This release estimates tubing and reserves ports. Route generation is scheduled for v0.4.
+**v0.3.2 · Editable automatic heating groups** — Start with the three-room sample, open an existing v0.1 or v0.2 file, or create a blank plan from the plan-name menu. This release estimates tubing and reserves ports. Route generation is scheduled for v0.4.
 
 ## Generating editable groups
 
-Choose **Auto-generate groups** from Floor plan, Heating or Piping. The preview fills uncovered portions of each room and shows net areas and estimated loop counts. Keep-outs and their clearances remain separate and reduce the net heating area. Fully excluded areas are skipped.
+Choose **Auto-generate groups** beside the bottom room bar on phones and tablets, or at the top of the right panel on desktop. Draw at least one room to enable it. The preview fills uncovered portions of each room and shows net areas and estimated loop counts. Keep-outs and their clearances remain separate and reduce the net heating area. Fully excluded areas are skipped.
 
 - **Split large areas by estimated loop length** targets one loop per group. The generator divides the longer dimension first and balances usable area, using the project PEX defaults and straight-line distance to the nearest manifold. Port availability, irregular boundaries and actual routing can change the final loop count. Without a manifold, estimates omit travel.
 - **Replace existing groups** is off by default. Turning it on also replaces the old groups’ custom PEX settings and port assignments. Rooms, keep-outs, manifolds and project defaults stay in place.

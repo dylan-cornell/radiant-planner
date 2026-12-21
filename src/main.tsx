@@ -341,9 +341,13 @@ function App() {
     setLayer(toHeating ? 'heating' : 'rooms')
     select((toHeating ? plan.zones : plan.rooms)?.[0]?.id || '')
   }
-  const autoButton = (
+  const autoButton = (mobile = false) => (
     <button
-      className="autoGroups"
+      className={mobile ? 'mobileGenerate' : 'autoGroups'}
+      aria-haspopup="dialog"
+      title={
+        plan.rooms.length ? 'Preview editable heating groups' : 'Draw a room to enable automatic groups'
+      }
       disabled={!plan.rooms.length}
       onClick={() => setModal('Auto-generate groups')}
     >
@@ -562,50 +566,53 @@ function App() {
           edit={edit}
           notify={notify}
         />
-        <button className="sheetToggle" ref={sheet} onClick={() => setOpen(true)}>
-          <PanelRight />
-          <strong>
-            {selectedManifold?.name ||
-              selected?.name ||
-              (piping ? 'Piping' : heating ? 'Heating' : 'Rooms')}
-          </strong>
-          <span>
-            {selectedManifold
-              ? selectedManifold.ports + ' ports'
-              : selected
-                ? area(footprint(selected), units)
-                : total}
-          </span>
-          <ChevronUp />
-        </button>
+        <div className="mobileActions" hidden={open}>
+          <button className="sheetToggle" ref={sheet} onClick={() => setOpen(true)}>
+            <PanelRight />
+            <strong>
+              {selectedManifold?.name ||
+                selected?.name ||
+                (piping ? 'Piping' : heating ? 'Heating' : 'Rooms')}
+            </strong>
+            <span>
+              {selectedManifold
+                ? selectedManifold.ports + ' ports'
+                : selected
+                  ? area(footprint(selected), units)
+                  : total}
+            </span>
+            <ChevronUp />
+          </button>
+          {autoButton(true)}
+        </div>
         {open && <div className="shade" onClick={() => setOpen(false)} />}
         <aside ref={aside} className={open ? 'visible' : ''}>
-          <div className="layerTabs">
-            <button aria-pressed={!heating} onClick={() => switchLayer(false)}>
-              <Layers size={16} />
-              Floor plan
-            </button>
-            <button aria-pressed={heating && !piping} onClick={() => switchLayer(true)}>
-              <Flame size={16} />
-              Heating
-            </button>
-            <button
-              aria-pressed={piping}
-              onClick={() => showPiping(selected?.kind === 'group' ? id : manifolds[0]?.id)}
-            >
-              <SlidersVertical size={16} />
-              Piping
-            </button>
-            {piping && (
+          <div className="panelTools">
+            <div className="layerTabs">
+              <button aria-pressed={!heating} onClick={() => switchLayer(false)}>
+                <Layers size={16} />
+                Floor plan
+              </button>
+              <button aria-pressed={heating && !piping} onClick={() => switchLayer(true)}>
+                <Flame size={16} />
+                Heating
+              </button>
+              <button
+                aria-pressed={piping}
+                onClick={() => showPiping(selected?.kind === 'group' ? id : manifolds[0]?.id)}
+              >
+                <SlidersVertical size={16} />
+                Piping
+              </button>
               <button className="close" title="Close panel" onClick={() => setOpen(false)}>
                 <X size={16} />
               </button>
-            )}
+            </div>
+            {autoButton()}
           </div>
           {piping ? (
             <PipingPanel
               plan={plan}
-              autoButton={autoButton}
               units={units}
               schedule={circuits}
               id={id}
@@ -635,11 +642,7 @@ function App() {
                       Add room
                     </button>
                   )}
-                  <button className="close" onClick={() => setOpen(false)}>
-                    <X />
-                  </button>
                 </div>
-                {heating && autoButton}
                 <div className="roomList">
                   {heating && !list.length && (
                     <p>
@@ -696,12 +699,9 @@ function App() {
                     </div>
                   </div>
                 ) : (
-                  <>
-                    <div className="total">
-                      Total floor area<strong>{total}</strong>
-                    </div>
-                    {autoButton}
-                  </>
+                  <div className="total">
+                    Total floor area<strong>{total}</strong>
+                  </div>
                 )}
               </section>
               <section className="properties">
