@@ -281,3 +281,23 @@ export function connectionRegion(
     free: outlines(clip(resize(floor, -margin), [...blocked, ...heated])),
   }
 }
+
+// Reserve the whole floor run, including the space swept by rounded bends.
+// A quarter-turn deviates by at most (1 - sqrt(1/2)) * spacing / 2 from
+// its two straight legs. The lead graph uses a larger exclusion on both.
+export function avoidRuns(free: Point[][], runs: Point[][], spacing: number) {
+  const engine = new C.ClipperOffset(),
+    mask: C.Paths = []
+  engine.AddPaths(
+    runs.map((ps) => ps.map(toInt)),
+    C.JoinType.jtMiter,
+    C.EndType.etOpenSquare,
+  )
+  engine.Execute(mask, Math.ceil(0.18 * spacing * scale))
+  return outlines(
+    clip(
+      free.map((r) => r.map(toInt)),
+      mask,
+    ),
+  )
+}

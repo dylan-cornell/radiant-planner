@@ -94,7 +94,11 @@ export type CircuitPlan = ReturnType<typeof estimate> & {
   contactError?: boolean
   warning: string
 }
-export type Schedule = { connect: Planner; groups: CircuitPlan[]; banks: Map<string, (Port | null)[]> }
+export type Schedule = {
+  connect: Planner
+  groups: CircuitPlan[]
+  banks: Map<string, (Port | null)[]>
+}
 
 // Try the actual endpoints for each candidate loop count. Retain the
 // net-area allowance as a conservative floor budget for rectangular strips.
@@ -114,7 +118,9 @@ export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold
         break
       }
       if (loops.some((l) => l.blocked))
-        return fail('No clear path to the manifold. Check floor boundaries and keep-outs.')
+        return fail(
+          'No clear path to the manifold around floor runs and keep-outs. Move the marker or split the group.',
+        )
       const leads = loops.reduce((n, l) => n + l.travel + 2 * pex.allowance, 0) / loops.length
       const amount = loops.length
       const need = Math.max(
@@ -135,7 +141,11 @@ export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold
     }
   }
   if (last)
-    return { ...last, manifold, reason: 'Loop limit exceeded. Split the group or move the manifold.' }
+    return {
+      ...last,
+      manifold,
+      reason: 'Loop limit exceeded. Split the group or move the manifold.',
+    }
   return fail('No loop fits the available space or length limit. Review spacing and manifold position.')
 }
 

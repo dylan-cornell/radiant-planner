@@ -35,6 +35,7 @@ export function RoutePreview({
   const floor = loops.reduce((sum, l) => sum + l.floor, 0)
   const travel = loops.reduce((sum, l) => sum + l.travel, 0)
   const incomplete = routes.some((r) => !r.row.manifold || r.loops.some((l) => l.blocked || !l.port))
+  const blocked = loops.filter((l) => l.blocked).length
   const over = loops.filter((l) => l.over).length
   const missing = routes.filter((r) => !r.loops.length).length
   let index = 0
@@ -87,13 +88,14 @@ export function RoutePreview({
         </div>
       )}
       <p>
-        Totals include both leads and extra per end. Shared paths are schematic. Check crossings, walls
-        and bend radii.
+        Connected totals include both leads and extra per end. Check feed separation, walls and bend
+        radii.
         {incomplete && ' Runs without a connection show floor length only.'}
       </p>
-      {(over > 0 || missing > 0) && (
+      {(over > 0 || missing > 0 || blocked > 0) && (
         <p role="alert" className="issue">
           {[
+            blocked ? blocked + (blocked === 1 ? ' blocked connection' : ' blocked connections') : '',
             over ? over + ' over limit' : '',
             missing
               ? missing + (missing === 1 ? ' group without routes' : ' groups without routes')
@@ -114,7 +116,10 @@ export function RoutePreview({
           const g = row.group
           return (
             <div key={g.id} className="routeItem">
-              <button aria-pressed={focus === g.id} onClick={() => setFocus(focus === g.id ? '' : g.id)}>
+              <button
+                aria-pressed={focus === g.id}
+                onClick={() => setFocus(focus === g.id ? '' : g.id)}
+              >
                 <span className="zoneDot" style={{ background: color(g) }} />
                 <strong>{g.name}</strong>
                 <small>{actual === 'spiral' ? 'Spiral' : 'Serpentine'}</small>

@@ -4,7 +4,7 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.5.1 · Groups that touch their manifold** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.5.2 · Routing feeds around floor loops** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
 
 ## Manifold contact
 
@@ -27,9 +27,11 @@ Rectangular groups are divided into strips using the estimated loop count. Spira
 
 Each loop total combines the floor centerline including curved turns, both drawn lead lengths and the two extra per-end allowances. The group preview and the Routes list show combined lead length separately. Reposition a manifold or edit a keep-out to recalculate connections. Saved group boundaries stay editable and fixed until you explicitly replace them.
 
-The planner tries to follow the perimeter of heated groups and compares mirrored orientations for rectangular runs. It uses connected room outlines, detours around keep-outs and their clearances, and flags paths that may cross heated areas. With the contact rule off, an outside manifold enters at the nearest floor boundary. A disconnected area or blocked manifold can leave a run without a connection. Check all warnings, including any unassigned or unavailable ports, before using the totals.
+For a rectangular group with a manifold inside or on its boundary, the planner tries a horizontal and a vertical feed corridor. It reserves lanes for supply and return, then opens the loops toward those lanes. The space reserved for feeds narrows as pipes turn off. The layout accounts for the loop limit, coverage and differences in loop length. Existing plans recalculate automatically when opened.
 
-**Installation limits** — These paths are schematic. Lines can share a corridor or cross other tubing. Shared room boundaries are treated as passable. All ports terminate at the manifold marker. Verify physical pipe separation, wall penetrations, bends, risers, heat output and hydraulics with the installer.
+For irregular areas, keep-outs and remote connections, the planner tries perimeter paths and detours around the floor runs. It checks the final feeds against the floor runs in every group, including curved turns. If a feed would cross a run, the planner omits the pair and flags the connection. Move the manifold, split the group or adjust the keep-outs and review **Routes** again. With the contact rule off, an outside manifold enters at the nearest floor boundary.
+
+**Installation limits** — The check covers feed centerlines against floor runs. Feed paths can still overlap each other on complex or remote connections. Shared room boundaries are treated as passable. All ports terminate at the manifold marker. Verify pipe separation, wall penetrations, bends, risers, heat output and hydraulics with the installer.
 
 ## Generating editable groups
 

@@ -78,13 +78,13 @@ export function RouteLayer({
                   )}
                   {l.leads.map((path, j) => {
                     const points = path.map((p) => c.x + c.s * p.x + ',' + (c.y + c.s * p.y)).join(' ')
-                    const weight = Math.max(1.6, Math.min(3.2, pitch * 0.17))
+                    const weight = Math.min(3.2, Math.max(0.8, Math.min(1.6, c.s * 1.45), pitch * 0.17))
                     return (
                       <g key={j} fill="none" strokeLinejoin="round" strokeLinecap="round">
                         <polyline
                           points={points}
                           stroke="white"
-                          strokeWidth={weight + 1.1}
+                          strokeWidth={weight + Math.min(1.1, c.s * 0.6)}
                           strokeDasharray={j ? '5 7' : undefined}
                         />
                         <polyline

@@ -1,3 +1,5 @@
+import { crossesFloor } from './crossings.ts'
+import { corridors, spiral, snake } from './corridor.ts'
 import { footprint, routingArea, vertices, reshape } from './geometry.ts'
 import type { Pattern, Point, Room } from './model.ts'
 import type { CircuitPlan, Schedule } from './piping.ts'
@@ -10,6 +12,7 @@ const coord = (p: Point) => p.x + ',' + p.y
 // The path and the length use the same tangent quarter circles. Each pair
 // shares at most one full segment, including at a semicircular turnaround.
 function centerline(points: Point[], spacing: number) {
+  const bends: [Point, Point][] = []
   let d = 'M' + coord(points[0]),
     floor = 0
   for (let i = 1; i < points.length; i++) {
@@ -26,48 +29,18 @@ function centerline(points: Point[], spacing: number) {
     const turn = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
     if (!turn) continue
     const radius = Math.min(spacing, before, after) / 2
-    const tangent = (p: Point, len: number) =>
-      coord({ x: b.x + ((p.x - b.x) * radius) / len, y: b.y + ((p.y - b.y) * radius) / len })
+    const tangent = (p: Point, len: number) => ({
+      x: b.x + ((p.x - b.x) * radius) / len,
+      y: b.y + ((p.y - b.y) * radius) / len,
+    })
+    const from = tangent(a, before),
+      to = tangent(c, after)
+    bends.push([from, to])
     d +=
-      ' L' +
-      tangent(a, before) +
-      ' A' +
-      radius +
-      ' ' +
-      radius +
-      ' 0 0 ' +
-      (turn > 0 ? 1 : 0) +
-      ' ' +
-      tangent(c, after)
+      ' L' + coord(from) + ' A' + radius + ' ' + radius + ' 0 0 ' + (turn > 0 ? 1 : 0) + ' ' + coord(to)
     floor -= (2 - Math.PI / 2) * radius
   }
-  return { d, floor }
-}
-
-// Alternate nested turns between the inward and outward legs. The last
-// U-turn returns into the other leg, so both ends exit on the same edge.
-function spiral(width: number, rows: number, s: number) {
-  const legs: Point[][] = [[], []]
-  for (let i = 0; i < rows / 2; i++) {
-    const leg = legs[i % 2],
-      top = i * s,
-      bottom = (rows - i - 1) * s,
-      right = width - i * s
-    leg.push(
-      { x: Math.max(i - 2, 0) * s, y: top },
-      { x: right, y: top },
-      { x: right, y: bottom },
-      { x: Math.max(0, i - (i === rows / 2 - 1 ? 1 : 0)) * s, y: bottom },
-    )
-  }
-  return [...legs[0], ...legs[1].reverse()]
-}
-
-function snake(width: number, rows: number, s: number) {
-  const points: Point[] = []
-  for (let i = 0; i < rows; i++)
-    points.push({ x: i % 2 ? width : 0, y: i * s }, { x: i % 2 ? 0 : width, y: i * s })
-  return points
+  return { d, floor, bends }
 }
 
 function rectangles(row: CircuitPlan, pattern: Pattern) {
@@ -221,21 +194,30 @@ function sweep(row: CircuitPlan, blocked: Room[]) {
   return best
 }
 
-function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner) {
+function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, paired?: Point[][]) {
   const { pex, manifold: m } = row
   const start = points[0],
     end = points.at(-1)!
   const first = distance(points[1], start)
   const direction = { x: (points[1].x - start.x) / first, y: (points[1].y - start.y) / first }
-  const { d, floor } = centerline(points, pex.spacing)
-  const supply = m && connect(m, start, points[1], pex.spacing, 0, row.group)
-  const back = m && connect(m, end, points.at(-2)!, pex.spacing, 1, row.group)
-  const blocked = !!m && (!supply || !back)
-  const leads = supply && back ? [supply.points, back.points.slice().reverse()] : []
+  const { d, floor, bends } = centerline(points, pex.spacing)
+  let leads = paired ?? []
+  let shared = false
+  if (m && !paired) {
+    const supply = connect(m, start, points[1], pex.spacing, 0, row.group)
+    const back = connect(m, end, points.at(-2)!, pex.spacing, 1, row.group)
+    if (supply && back) {
+      leads = [supply.points, back.points.slice().reverse()]
+      shared = supply.shared || back.shared
+    }
+  }
+  const blocked = !!m && !leads.length
   const travel = leads.reduce((sum, path) => sum + pathLength(path), 0)
   const total = floor + travel + 2 * pex.allowance
   return {
     d,
+    points,
+    bends,
     floor,
     start,
     end,
@@ -244,7 +226,7 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner) {
     total,
     leads,
     blocked,
-    shared: !!(supply?.shared || back?.shared),
+    shared,
     port: row.ports[i],
     over: !blocked && total > pex.limit + 1e-6,
   }
@@ -276,6 +258,15 @@ function oriented(points: Point[], row: CircuitPlan, i: number, connect: Planner
   return best
 }
 
+function disconnect(l: Loop, row: CircuitPlan) {
+  l.leads = []
+  l.travel = 0
+  l.total = l.floor + 2 * row.pex.allowance
+  l.blocked = true
+  l.over = false
+  l.shared = false
+}
+
 export function field(
   row: CircuitPlan,
   zones: Room[],
@@ -297,16 +288,67 @@ export function field(
   const regular = (!g.points || Math.abs(footprint(g) - g.w * g.h) < 1e-6) && !blocked.length
   const pattern = regular ? preferred : 'serpentine'
   if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
+  if (regular && count && row.manifold) {
+    // Compare both corridor axes and loop splits. Prefer even loop
+    // lengths and coverage, with a small bias for the manifold orientation.
+    let best: Loop[] | undefined,
+      score = Infinity,
+      leastExcess = Infinity
+    for (const candidate of corridors(row, pattern)) {
+      if (candidate.reduce((n, p) => n + p.points.length, 0) > budget)
+        throw Error('Preview is too large. Use wider spacing or a smaller plan.')
+      const loops = candidate.map(({ points, leads }, i) => loop(points, row, i, connect, leads))
+      const peak = Math.max(...loops.map((l) => l.total))
+      const travel = loops.reduce((sum, l) => sum + l.travel, 0)
+      const floor = loops.reduce((sum, l) => sum + l.floor, 0)
+      const aligned = (loops[0].direction.x === 0) !== row.manifold.vertical
+      const cost =
+        peak +
+        (peak - Math.min(...loops.map((l) => l.total))) / 2 +
+        (travel + 2 * (row.floor - floor)) / count +
+        (aligned ? 0 : row.pex.spacing * 10)
+      const excess = Math.max(0, peak - row.pex.limit)
+      if (excess < leastExcess || (excess === leastExcess && cost < score)) {
+        leastExcess = excess
+        best = loops
+        score = cost
+      }
+    }
+    if (best)
+      return { regular, pattern, loops: best, size: best.reduce((n, l) => n + l.points.length, 0) }
+  }
   const points = !count ? [] : regular ? rectangles(row, pattern) : sweep(row, blocked)
   const size = points.reduce((n, p) => n + p.length, 0)
   if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
   const loops = points.map((p, i) => oriented(p, row, i, connect, regular))
+  if (row.manifold) {
+    const runs = loops.map((l) => l.points)
+    for (const [i, l] of loops.entries()) {
+      if (!l.leads.length) continue
+      const leads = l.leads.slice()
+      for (const [j, path] of leads.entries()) {
+        const end = j ? l.end : l.start
+        if (!crossesFloor(path, end, loops)) continue
+        const toward = j ? l.points.at(-2)! : l.points[1]
+        const detour = connect(row.manifold, end, toward, row.pex.spacing, j, g, runs)
+        if (!detour || crossesFloor(detour.points, end, loops)) {
+          disconnect(l, row)
+          break
+        }
+        leads[j] = j ? detour.points.reverse() : detour.points
+      }
+      if (!l.blocked && leads.some((p, j) => p !== l.leads[j])) {
+        loops[i] = loop(l.points, row, i, connect, leads)
+        loops[i].shared = true
+      }
+    }
+  }
   return { regular, pattern, loops, size }
 }
 
 export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pattern): Route[] {
   let budget = 60000
-  return schedule.groups.map((row) => {
+  const routes: Route[] = schedule.groups.map((row) => {
     const issues = row.warning ? [row.warning] : []
     if (row.contactError) return { row, pattern: preferred, issues, loops: [] }
     try {
@@ -333,7 +375,6 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
           )
         if (loops.some((l) => l.blocked) && !row.warning)
           issues.push('No clear path to the manifold. Move it or review exclusions.')
-        if (loops.some((l) => l.shared)) issues.push('Check lead crossings through the heated area.')
         if (loops.some((l) => l.over))
           issues.push('Loop limit exceeded. Split the group or move its manifold closer.')
       }
@@ -343,4 +384,20 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
       return { row, pattern: preferred, issues, loops: [] }
     }
   })
+
+  // Check the complete plan as drawn, including remote connections that
+  // may pass through other groups when manifold contact is switched off.
+  const floor = routes.flatMap((r) => r.loops)
+  for (const { row, loops, issues } of routes) {
+    let conflict = false
+    for (const l of loops) {
+      if (l.leads.some((path, i) => crossesFloor(path, i ? l.end : l.start, floor))) {
+        disconnect(l, row)
+        conflict = true
+      }
+    }
+    if (conflict) issues.push('Feed would cross a floor run. Move the manifold or split this group.')
+    if (loops.some((l) => l.shared)) issues.push('Feeds may share a path. Check pipe separation.')
+  }
+  return routes
 }

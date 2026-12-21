@@ -1,4 +1,4 @@
-import { connectionRegion, containsPoint, clearPoint } from './geometry.ts'
+import { avoidRuns, connectionRegion, containsPoint, clearPoint } from './geometry.ts'
 import type { Point, Plan, Room } from './model.ts'
 import type { Manifold } from './piping.ts'
 
@@ -141,13 +141,13 @@ export function connectionPlanner(plan: Plan, defaultSpacing: number): Planner {
   if (!requiresContact(plan)) return forFloor(plan, defaultSpacing)
   const graphs = new Map<Room, ReturnType<typeof forFloor>>()
   const blocked = plan.zones?.filter((z) => z.kind === 'keepout') ?? []
-  return (m, end, toward, spacing, side, group) => {
+  return (m, end, toward, spacing, side, group, runs) => {
     if (!graphs.has(group))
       graphs.set(
         group,
         forFloor({ ...plan, rooms: [group], zones: [...blocked, group] }, defaultSpacing, true),
       )
-    return graphs.get(group)!(m, end, toward, spacing, side)
+    return graphs.get(group)!(m, end, toward, spacing, side, group, runs)
   }
 }
 function forFloor(plan: Plan, defaultSpacing: number, local = false) {
@@ -192,12 +192,25 @@ function forFloor(plan: Plan, defaultSpacing: number, local = false) {
     const prefix = [source, wall].filter((p, i) =>
       i === 0 ? distance(p, wall) > eps : distance(p, entry) > eps,
     )
-    return { general, lanes, prefix }
+    return { general, lanes, prefix, entry }
   }
-  function connect(m: Manifold, end: Point, toward: Point, spacing: number, side: number) {
+  const detours = new WeakMap<Point[][], ReturnType<ReturnType<typeof network>['from']>>()
+  const connect: Planner = (m, end, toward, spacing, side, _group, runs) => {
     if (!origins.has(m.id)) origins.set(m.id, prepare(m))
     const source = origins.get(m.id)
     if (!source) return
+    if (runs) {
+      if (!detours.has(runs))
+        detours.set(runs, network(avoidRuns(region.free, runs, spacing)).from(source.entry))
+      const route = detours.get(runs)
+      if (!route) return
+      const gap = (spacing * 0.27) / distance(end, toward)
+      const gate = { x: end.x + (end.x - toward.x) * gap, y: end.y + (end.y - toward.y) * gap }
+      const path = route(gate)
+      if (path && inside(base.edges, end) && visible(base.edges, gate, end))
+        return { points: [...source.prefix, ...path, end], shared: true }
+      return
+    }
     // Extend out from the end of the first/last pass into its perimeter lane.
     const gap = spacing * (0.5 - channels[side].fraction) + 0.01
     const gate = {
@@ -220,4 +233,5 @@ export type Planner = (
   spacing: number,
   side: number,
   group: Room,
+  runs?: Point[][],
 ) => { points: Point[]; shared: boolean } | undefined

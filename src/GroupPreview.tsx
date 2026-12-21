@@ -155,7 +155,10 @@ export function GroupPreview({
   )
   const added = preview?.added ?? []
   const rows = preview?.circuits.groups.filter((row) => added.includes(row.group)) ?? []
-  const warnings = plan.manifolds?.length && preview?.circuits.groups.some((r) => r.warning)
+  const warnings =
+    plan.manifolds?.length &&
+    (preview?.circuits.groups.some((r) => r.warning) ||
+      routes?.some((r) => r.loops.some((l) => l.blocked)))
   const contactFailure =
     strict &&
     preview?.circuits.groups.find((r) => r.contactError || (!r.manifold && added.includes(r.group)))
