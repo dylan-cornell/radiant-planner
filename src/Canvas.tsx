@@ -1,3 +1,4 @@
+import type { Manifold, Schedule } from './piping.ts'
 import {
   clearancePaths,
   color,
@@ -19,6 +20,7 @@ import {
   Hand,
   SquarePlus,
   Ruler,
+  SlidersVertical,
   Pentagon,
   Flame,
   Ban,
@@ -29,9 +31,19 @@ import {
 import { area, bottom, bounds, clamp, length, near, resize, right, problem } from './model.ts'
 import type { Room, Point, Units, Opening, Side } from './model.ts'
 
-export type Tool = 'polygon' | 'group' | 'keepout' | 'select' | 'draw' | 'pan' | 'measure'
-export type CanvasHandle = { fit: (rooms: Room[]) => void; exportSVG: () => string; cancel: () => void }
+export type Tool = 'manifold' | 'polygon' | 'group' | 'keepout' | 'select' | 'draw' | 'pan' | 'measure'
+export type CanvasHandle = {
+  fit: (rooms: Room[], manifolds?: Manifold[]) => void
+  exportSVG: () => string
+  cancel: () => void
+}
 type Props = {
+  piping: boolean
+  manifolds: Manifold[]
+  schedule: Schedule
+  active: string
+  place: (pos: Point, manifold?: Manifold) => void
+
   heating: boolean
   rooms: Room[]
   selected?: Room
@@ -49,7 +61,8 @@ type Props = {
 }
 type Camera = Point & { s: number }
 type Gesture = {
-  op: 'trace' | 'pan' | 'drag' | 'draw' | 'measure' | 'pinch'
+  manifold?: Manifold
+  op: 'manifold' | 'trace' | 'pan' | 'drag' | 'draw' | 'measure' | 'pinch'
   start: Point
   cam: Camera
   room?: Room
@@ -67,7 +80,9 @@ const scaleAt = (p: Point, c: Camera, factor: number, center = p) => {
     a = world(p, c)
   return { s, x: center.x - s * a.x, y: center.y - s * a.y }
 }
-function fitView(rooms: Room[], w: number, h: number) {
+function fitView(rooms: Room[], w: number, h: number, manifolds: Manifold[]) {
+  if (manifolds.length) rooms = [...rooms, ...manifolds.map((m) => ({ ...m, w: 0, h: 0, openings: [] }))]
+
   const b = rooms.length ? bounds(rooms) : { x: 0, y: 0, w: 360, h: 240 }
   const mobile = w < 650
   const s = Math.min((w - (mobile ? 88 : 165)) / b.w, (h - (mobile ? 182 : 235)) / b.h, 3.5)
@@ -134,7 +149,9 @@ function ShapeLabel({
   units,
   obstacles,
   net,
+  circuit,
 }: {
+  circuit?: string
   r: Room
   c: Camera
   units: Units
@@ -152,10 +169,11 @@ function ShapeLabel({
   const max = Math.max(3, Math.floor((span - 14) / (font * 0.62)))
   const text = r.name.length > max ? r.name.slice(0, max - 1) + '…' : r.name
   const full = h > 46 && span > 67
+  const badge = circuit && h > 76 && span > 100
   return (
     <g
       textAnchor="middle"
-      transform={'translate(' + x + ' ' + y + ')'}
+      transform={'translate(' + x + ' ' + (badge ? y - 11 : y) + ')'}
       pointerEvents="none"
       stroke={r.kind ? '#fff' : '#f8fafc'}
       strokeOpacity=".85"
@@ -170,10 +188,19 @@ function ShapeLabel({
           {area(net ?? footprint(r), units)}
         </text>
       )}
+      {badge && (
+        <g stroke="none">
+          <rect x="-48" y="26" width="96" height="20" rx="6" fill={color(r)} />
+          <text textAnchor="middle" fontWeight="600" fontSize="10.5" y="40" fill="white">
+            {circuit}
+          </text>
+        </g>
+      )}
     </g>
   )
 }
 function PlanDrawing({
+  labels,
   heating,
   printing = false,
   rooms,
@@ -185,6 +212,7 @@ function PlanDrawing({
   edit,
   interactive = true,
 }: {
+  labels?: Map<string, string>
   rooms: Room[]
   heating: boolean
   printing?: boolean
@@ -274,6 +302,7 @@ function PlanDrawing({
             c={c}
             units={units}
             obstacles={r.kind === 'group' ? blocked : []}
+            circuit={labels?.get(r.id)}
             net={net?.get(r.id)}
           />
         ))}
@@ -519,7 +548,104 @@ function PlanDrawing({
   )
 }
 
+function ManifoldLayer({
+  items,
+  c,
+  active,
+  schedule,
+  down,
+  printing = false,
+}: {
+  items: Manifold[]
+  c: Camera
+  active?: string
+  schedule: Schedule
+  down?: (e: PE, m: Manifold) => void
+  printing?: boolean
+}) {
+  return (
+    <>
+      {items.map((m, i) => {
+        const { x, y } = project(m, c)
+        const bank = schedule.banks.get(m.id) ?? []
+        const focus = active === m.id || bank.some((p) => p?.group.id === active)
+        const size = Math.max(34, Math.min(m.ports * 7 + 8, 86))
+        const caption = printing
+          ? 'M' + (i + 1) + ' · ' + m.name + ' · ' + bank.filter(Boolean).length + '/' + m.ports
+          : 'M' + (i + 1)
+        return (
+          <g
+            key={m.id}
+            data-manifold={m.name}
+            transform={'translate(' + x + ' ' + y + ')'}
+            onPointerDown={(e) => down?.(e, m)}
+            style={{ cursor: down ? 'move' : 'inherit' }}
+            pointerEvents={down ? 'auto' : 'none'}
+          >
+            <title>
+              {m.name} · {bank.filter(Boolean).length}/{m.ports} ports
+            </title>
+            <g transform={m.vertical ? 'rotate(90)' : undefined}>
+              <rect x={-size / 2 - 6} width={size + 12} y="-20" height="40" fill="transparent" />
+              <rect
+                x={-size / 2}
+                y="-13"
+                width={size}
+                height="26"
+                rx="5"
+                fill="#202d40"
+                stroke={focus ? orange : 'white'}
+                strokeWidth={focus ? 3 : 2}
+              />
+              {[-4, 4].map((a) => (
+                <line
+                  key={a}
+                  x1={-size / 2 + 5}
+                  x2={size / 2 - 5}
+                  y1={a}
+                  y2={a}
+                  stroke={a < 0 ? '#ff815f' : '#65b6ff'}
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              ))}
+              {bank.map((port, j) => (
+                <circle
+                  key={j}
+                  cx={-size / 2 + 5 + ((j + 0.5) * (size - 10)) / m.ports}
+                  cy="0"
+                  r={Math.min(2.4, 28 / m.ports)}
+                  fill={port ? color(port.group) : '#7d8a9a'}
+                  stroke={port ? 'white' : 'none'}
+                  strokeWidth=".8"
+                />
+              ))}
+            </g>
+            <text
+              y={m.vertical ? size / 2 + 15 : 27}
+              textAnchor="middle"
+              fill={ink}
+              fontSize="12"
+              fontWeight="700"
+              stroke="white"
+              strokeWidth="4"
+              paintOrder="stroke"
+            >
+              {caption}
+            </text>
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
 export function Canvas({
+  piping,
+  manifolds,
+  schedule,
+  active,
+  place,
   heating,
   rooms,
   selected,
@@ -577,14 +703,18 @@ export function Canvas({
   const current = useRef<Gesture | undefined>(undefined),
     points = useRef(new Map<number, Point>())
   const draft = useRef<Room[] | undefined>(undefined)
-  function fit(list: Room[]) {
+  const [marker, setMarker] = useState<Manifold>()
+  const manifoldRef = useRef(manifolds)
+  manifoldRef.current = manifolds
+  function fit(list: Room[], ms = manifoldRef.current) {
     const { clientWidth: w, clientHeight: h } = stage.current!
-    const c = fitView(list, w, h)
+    const c = fitView(list, w, h, ms)
     setCam(c)
     setBase(c.s)
     setBox({ w, h })
   }
   function cancel() {
+    setMarker(undefined)
     setTrace([])
     aim(undefined)
     current.current = undefined
@@ -656,10 +786,16 @@ export function Canvas({
     map.set(e.pointerId, p)
     if (map.size > 1) {
       const [a, b] = map.values()
+      setMarker(undefined)
       current.current = { op: 'pinch', cam, start: mid(a, b), dist: distance(a, b) || 1 }
       draft.current = undefined
       setPreview(undefined)
       setLine(undefined)
+      return
+    }
+    if (piping && tool === 'select' && r) {
+      if (r.kind === 'group') select(r.id)
+      current.current = { op: 'pan', cam, start: p, room: r }
       return
     }
     const op: Gesture['op'] =
@@ -675,6 +811,12 @@ export function Canvas({
     if (tool === 'select' && r) select(r.id)
     if (op === 'measure') setLine(undefined)
     current.current = { op, cam, start: p, room: r, handle }
+  }
+  function dragMarker(e: PE, m: Manifold) {
+    down(e)
+    if (points.current.size !== 1 || e.button !== 0) return
+    select(m.id)
+    current.current = { op: 'manifold', start: pixel(e), cam, manifold: m }
   }
   function move(e: PE) {
     const g = current.current,
@@ -699,6 +841,11 @@ export function Canvas({
     if (!draft.current && distance(p, g.start) < 3) return
     const a = align(world(g.start, g.cam)),
       b = align(world(p, g.cam))
+    if (g.op === 'manifold') {
+      const m = g.manifold
+      if (m) setMarker({ ...m, ...align({ x: m.x + dx / g.cam.s, y: m.y + dy / g.cam.s }) })
+      return
+    }
     if (g.op === 'measure') {
       setLine([a, b])
       return
@@ -756,6 +903,13 @@ export function Canvas({
     const g = current.current
     if (!g || !points.current.delete(e.pointerId)) return
     if (points.current.size) return
+    if (g.op === 'manifold') {
+      if (!g.manifold) place(align(world(pixel(e), g.cam)))
+      else if (marker) place(marker, g.manifold)
+      setMarker(undefined)
+      current.current = undefined
+      return
+    }
     const next = draft.current
     if (next) {
       const error = problem(next)
@@ -787,7 +941,19 @@ export function Canvas({
   const minor = grid * Math.pow(4, Math.max(0, Math.ceil(Math.log(8 / grid) / Math.log(4))))
   const invalid = preview && problem(preview)
   const guide = line?.map((p) => project(p, cam))
-  const svgView = fitView(rooms, 1400, 1000)
+  const labels = new Map(
+    schedule.groups.map((row) => {
+      const index = manifolds.findIndex((m) => m.id === row.manifold?.id)
+      const tag =
+        index < 0
+          ? 'Unassigned'
+          : row.warning
+            ? 'M' + (index + 1) + ' · Check'
+            : 'M' + (index + 1) + ' · ~' + row.count + (row.count === 1 ? ' loop' : ' loops')
+      return [row.group.id, tag]
+    }),
+  )
+  const svgView = fitView(rooms, 1400, 1000, manifolds)
   return (
     <section className={'canvas ' + tool}>
       <svg
@@ -824,18 +990,30 @@ export function Canvas({
         <g className={invalid ? 'invalid' : ''}>
           <PlanDrawing
             rooms={show}
+            labels={piping ? labels : undefined}
             heating={heating}
             sel={
-              tool === 'select' ? selected?.id : preview && (tool === 'draw' || tracing) ? '' : undefined
+              tool === 'select' && !piping
+                ? selected?.id
+                : preview && (tool === 'draw' || tracing)
+                  ? ''
+                  : undefined
             }
             c={cam}
             units={units}
             dims={dimensions}
             onDown={down}
             edit={edit}
-            interactive={tool === 'select' && !points.current.size}
+            interactive={!piping && tool === 'select' && !points.current.size}
           />
         </g>
+        <ManifoldLayer
+          items={manifolds.map((m) => (marker?.id === m.id ? marker : m))}
+          c={cam}
+          active={piping ? active : undefined}
+          schedule={schedule}
+          down={piping && tool === 'select' ? dragMarker : undefined}
+        />
         {trace.length > 0 && (
           <g pointerEvents="none">
             <polygon
@@ -895,6 +1073,7 @@ export function Canvas({
             ['polygon', Pentagon, 'Polygon', 'P'],
             ['group', Flame, 'Group', 'G'],
             ['keepout', Ban, 'Keep-out', 'K'],
+            ['manifold', SlidersVertical, 'Manifold', 'B'],
             ['measure', Ruler, 'Measure', 'M'],
           ] as const
         ).map(([name, Icon, label, key]) => (
@@ -913,6 +1092,14 @@ export function Canvas({
           </button>
         ))}
       </div>
+      {tool === 'manifold' && (
+        <div className="trace float">
+          <span>Tap the plan to place a manifold</span>
+          <button title="Cancel placement" onClick={() => setTool('select')}>
+            <X />
+          </button>
+        </div>
+      )}
       {tracing && (
         <div className="trace float">
           {trace.length ? (
@@ -973,6 +1160,7 @@ export function Canvas({
           rooms={rooms}
           heating={rooms.some((r) => r.kind)}
           printing
+          labels={manifolds.length ? labels : undefined}
           c={svgView}
           units={units}
           dims={true}
@@ -980,6 +1168,12 @@ export function Canvas({
           edit={edit}
           interactive={false}
         />
+        {manifolds.length > 0 && (
+          <text x="700" y="974" fontSize="15" textAnchor="middle" fill="#47576a">
+            Estimated loops only · Verify actual routes, lengths and available ports before installation.
+          </text>
+        )}
+        <ManifoldLayer items={manifolds} c={svgView} schedule={schedule} printing />
       </svg>
     </section>
   )

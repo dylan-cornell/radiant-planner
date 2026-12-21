@@ -4,7 +4,20 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.2 · Floor plans and heating zones** — Start with the three-room sample, open an existing v0.1 project, or create a blank plan from the plan-name menu. Manifolds and automatic PEX routing are planned for later releases.
+**v0.3 · Manifolds and PEX planning** — Start with the three-room sample, open an existing v0.1 or v0.2 file, or create a blank plan from the plan-name menu. This release estimates tubing and reserves ports. Route generation is scheduled for v0.4.
+
+## Planning the piping
+
+1. Select a room and choose **Create group from room**, or draw custom groups as described below.
+2. Choose **Manifold** and tap inside or outside the floor. Repeat for additional manifolds. In **Piping**, drag a marker to move it, or select it to rename, rotate or change its port count. Each numbered port represents a supply and return pair. Marker dimensions are schematic.
+3. Set **PEX defaults** or open a group and enable **Custom PEX settings**. The initial values of ½″ PEX, 9 in spacing, a 300 ft limit and zero extra length are editable examples. Select manufacturer limits appropriate to your installation. Size is recorded for reference and does not set the hydraulic limits.
+4. Open **Group assignments** to select a manifold or leave it on Auto. Expand **Loop ports** to reserve a particular port. Choosing a port also fixes that group to the current manifold. Warnings identify unavailable ports, insufficient capacity and connections beyond the loop limit.
+
+Manual assignments take priority. Auto processes groups in descending order of estimated floor tubing and selects the closest manifold that can serve the whole group. Removing a manifold leaves its manually assigned groups unassigned. Auto groups recalculate when the layout changes.
+
+### Reading the estimates
+
+Floor tubing equals net group area divided by spacing in consistent units. Each loop reserves twice the straight-line distance from the manifold to a representative group point plus twice the extra per-end allowance. Divide the floor tubing by the remaining length per loop and round up to estimate the number of ports. Unassigned groups omit travel. Actual bends, detours, physical connections and pressure losses require separate verification. The estimate does not certify that an installable route exists.
 
 ## Designing a heating area
 
@@ -21,7 +34,7 @@ Moving a room carries zones fully inside it. Resizing walls keeps zones in place
 - Tap a dimension or use **Room properties**. On smaller screens, tap the bottom room bar to open the panel. In imperial mode, enter decimal feet, feet and inches such as `12' 6.5"`, or total inches such as `150"`. Metric entries are in meters.
 - Scroll or pinch to zoom. Drag empty space to pan. Use **Measure** to check the distance between two points. Door and window symbols are schematic.
 - The browser saves one working plan locally. Use **Export → Project file** before switching plans or clearing site data. Open the file from the plan-name menu. SVG exports are dimensioned illustrations, not construction drawings.
-- Keyboard shortcuts include V for select, H for pan, R for room, P for polygon, G for group, K for keep-out, M for measure, F to fit the view, Ctrl/Cmd Z to undo and Ctrl/Cmd Shift Z to redo.
+- Keyboard shortcuts include V for select, H for pan, R for room, P for polygon, G for group, K for keep-out, B for manifold, M for measure, F to fit the view, Ctrl/Cmd Z to undo and Ctrl/Cmd Shift Z to redo.
 
 ## Development
 

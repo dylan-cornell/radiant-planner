@@ -1,3 +1,5 @@
+import { validPiping } from './piping.ts'
+import type { Manifold, Pex, Assignment } from './piping.ts'
 import { intersects, inside, simple, palette } from './geometry.ts'
 // All coordinates are in inches. Conversion only happens at the display boundary.
 export type Point = { x: number; y: number }
@@ -13,8 +15,9 @@ export type Room = Point & {
   kind?: 'group' | 'keepout'
   color?: number
   clearance?: number
+  assignment?: Assignment
 }
-export type Plan = { name: string; rooms: Room[]; zones?: Room[] }
+export type Plan = { name: string; rooms: Room[]; zones?: Room[]; manifolds?: Manifold[]; pex?: Pex }
 export type Units = 'ft' | 'm'
 export const blank: Plan = { name: 'Untitled plan', rooms: [] }
 export const sample: Plan = {
@@ -215,6 +218,7 @@ export function readPlan(data: unknown): Plan {
       )
     }) ||
     new Set(shapes.map((r) => r.id)).size !== shapes.length ||
+    !validPiping(p, shapes) ||
     !valid(shapes)
   )
     throw Error('Invalid floor plan')
