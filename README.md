@@ -4,24 +4,30 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.4.0 · Spiral and serpentine floor routes** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.5.0 · Manifold supply and return paths** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
 
 ## Generating floor routes
 
-1. Choose **Auto-generate groups** and apply the preview, or draw your own groups. Place manifolds and set PEX spacing, length limits and per-end allowances in **Piping**. You can also preview floor runs before placing manifolds.
-2. Select **Routes** above the bottom room bar on mobile or beside Auto-generate groups on desktop. Switch between **Spiral** and **Serpentine**. Tap a group name to zoom in. Orange marks the supply end and blue marks the return.
+1. Place manifolds and set PEX spacing, length limits and per-end allowances in **Piping**. Choose **Auto-generate groups** and apply the preview, or draw your own groups. With no manifold you can still preview floor runs.
+2. Select **Routes** above the bottom room bar on mobile or beside Auto-generate groups on desktop. Switch between **Spiral** and **Serpentine**. Tap a group name to zoom in. Follow the solid orange supply line from the manifold and the dashed blue return line back. The two pipes connecting a floor run to the manifold are its leads.
 3. Review each numbered run, manifold, port and total against the length limit. Red runs exceed that limit. Split the group or change the manifold location and check again. Review any gaps, unassigned ports or disconnected runs.
 4. **Show on plan** puts the routes in the Piping view and SVG export. Tap a group or manifold in Piping to highlight its runs. Switching to Heating lets you edit boundaries. The project saves the pattern and recalculates routes after edits. **Routes → Clear routes** leaves the groups and PEX settings intact.
 
-Rectangular groups are divided into strips using the estimated loop count. Spiral interleaves inward and outward passes with both ends on the same side. Serpentine alternates parallel passes. The planner centers whole passes at the requested spacing, so edge gaps vary. Irregular groups and groups affected by keep-outs use clipped serpentine passes. The planner insets the usable area by half the spacing and leaves separate runs where it cannot join passes. Narrow sections may be missed. Port reservations still follow the preliminary estimate, so review mismatches before proceeding.
+Rectangular groups are divided into strips using the estimated loop count. Spiral interleaves inward and outward passes with both ends on the same side. Serpentine alternates parallel passes. The planner centers whole passes at the requested spacing, so edge gaps vary. Irregular groups and groups affected by keep-outs use clipped serpentine passes. The planner insets the usable area by half the spacing and leaves separate runs where it cannot join passes. Narrow sections may be missed. Check assignments for any separate runs.
 
-**Length and safety** — Floor lengths measure the drawn centerline, including circular turns. Each loop total adds the two straight-line distances from its endpoints to the assigned manifold and both per-end allowances. Unassigned runs omit travel. The app does not yet draw manifold connections, balance loops, or validate bend radii, wall penetrations, heat output or hydraulics. Verify the design and manufacturer limits before installation.
+### How manifold paths work
+
+Each loop total combines the floor centerline including curved turns, both drawn lead lengths and the two extra per-end allowances. The group preview and the Routes list show combined lead length separately. Reposition a manifold or edit a keep-out to recalculate connections. Saved group boundaries stay editable and fixed until you explicitly replace them.
+
+The planner tries to follow the perimeter of heated groups and compares mirrored orientations for rectangular runs. It uses connected room outlines, detours around keep-outs and their clearances, and flags paths that may cross heated areas. An outside manifold enters at the nearest floor boundary. A disconnected area or blocked manifold can leave a run without a connection. Check all warnings, including any unassigned or unavailable ports, before using the totals.
+
+**Installation limits** — These paths are schematic. Lines can share a corridor or cross other tubing. Shared room boundaries are treated as passable. All ports terminate at the manifold marker. Verify physical pipe separation, wall penetrations, bends, risers, heat output and hydraulics with the installer.
 
 ## Generating editable groups
 
 Choose **Auto-generate groups** beside the bottom room bar on phones and tablets, or at the top of the right panel on desktop. Draw at least one room to enable it. The preview fills uncovered portions of each room and shows net areas and estimated loop counts. Keep-outs and their clearances remain separate and reduce the net heating area. Fully excluded areas are skipped.
 
-- **Split large areas by estimated loop length** targets one loop per group. The generator divides the longer dimension first and balances usable area, using the project PEX defaults and straight-line distance to the nearest manifold. Port availability, irregular boundaries and actual routing can change the final loop count. Without a manifold, estimates omit travel.
+- **Split large areas by estimated loop length** targets one loop per group. With a manifold present, splitting starts enabled. The generator tries the longer dimension first and budgets both leads. For clear rectangles it gives the more distant portion less floor area when its leads use more of the loop limit. Port availability, irregular boundaries and actual routing can change the final loop count. Without a manifold, estimates omit travel.
 - **Replace existing groups** is off by default. Turning it on also replaces the old groups’ custom PEX settings and port assignments. Rooms, keep-outs, manifolds and project defaults stay in place.
 - **Apply** creates regular editable groups. Drag their edges or corners in Heating, edit names and dimensions, or change PEX settings and assignments in Piping. Later edits never trigger regeneration. Use Undo to reverse the entire generation step.
 
@@ -32,11 +38,11 @@ Choose **Auto-generate groups** beside the bottom room bar on phones and tablets
 3. Set **PEX defaults** or open a group and enable **Custom PEX settings**. The initial values of ½″ PEX, 9 in spacing, a 300 ft limit and zero extra length are editable examples. Select manufacturer limits appropriate to your installation. Size is recorded for reference and does not set the hydraulic limits.
 4. Open **Group assignments** to select a manifold or leave it on Auto. Expand **Loop ports** to reserve a particular port. Choosing a port also fixes that group to the current manifold. Warnings identify unavailable ports, insufficient capacity and connections beyond the loop limit.
 
-Manual assignments take priority. Auto processes groups in descending order of estimated floor tubing and selects the closest manifold that can serve the whole group. Removing a manifold leaves its manually assigned groups unassigned. Auto groups recalculate when the layout changes.
+Manual assignments take priority. Auto processes groups in descending order of estimated floor tubing and compares combined lead lengths and allowances across reachable manifolds with enough free ports for the full group. Removing a manifold leaves its manually assigned groups unassigned. Auto groups recalculate when the layout changes.
 
 ### Reading the preliminary estimates
 
-Before routing, floor tubing equals net group area divided by spacing in consistent units. Each loop reserves twice the straight-line distance from the manifold to a representative group point plus twice the extra per-end allowance. Divide the floor tubing by the remaining length per loop and round up to estimate the number of ports. Unassigned groups omit travel. Actual bends, detours, physical connections and pressure losses require separate verification. The estimate does not certify that an installable route exists.
+Before routing, floor tubing equals net group area divided by spacing in consistent units. For each candidate manifold the planner tries loop counts starting from this estimate and checks floor runs plus both paths and allowances against the loop limit. It retains an area budget for rectangular strips. The active pattern defaults to spiral. Changing the pattern can change port requirements. Unassigned groups omit travel.
 
 ## Designing a heating area
 

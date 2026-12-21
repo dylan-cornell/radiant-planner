@@ -7,11 +7,13 @@ export function RouteLayer({
   c,
   focus,
   numbered = true,
+  leadsOnly = false,
 }: {
   routes: Route[]
   c: Point & { s: number }
   focus?: string
   numbered?: boolean
+  leadsOnly?: boolean
 }) {
   let index = 0
   const highlight =
@@ -33,43 +35,68 @@ export function RouteLayer({
                 y = c.y + c.s * l.start.y + l.direction.y * 14
               return (
                 <g key={i} data-loop={n}>
-                  <title>
-                    {group.name} · Loop {i + 1}
-                    {l.over ? ' · Over limit' : ''}
-                  </title>
-                  <path
-                    d={l.d}
-                    transform={`translate(${c.x} ${c.y}) scale(${c.s})`}
-                    stroke={ink}
-                    strokeWidth={stroke / c.s}
-                    strokeLinecap="round"
-                    fill="none"
-                  />
-                  {[l.start, l.end].map((p, j) => (
-                    <circle
-                      key={j}
-                      cx={c.x + c.s * p.x}
-                      cy={c.y + c.s * p.y}
-                      r={radius}
-                      fill={j ? '#2465d0' : '#e64d1d'}
-                      stroke="white"
-                      strokeWidth={radius * 0.36}
-                    />
-                  ))}
-                  {numbered && pitch > 4 && (
-                    <g transform={`translate(${x} ${y})`}>
-                      <circle r="9" fill={ink} stroke="white" strokeWidth="1.6" />
-                      <text
-                        textAnchor="middle"
-                        y="3.5"
-                        fontWeight="650"
-                        fontSize={n > 99 ? 8 : 10}
-                        fill="white"
-                      >
-                        {n}
-                      </text>
-                    </g>
+                  {!leadsOnly && (
+                    <>
+                      <title>
+                        {group.name} · Loop {i + 1}
+                        {l.over ? ' · Over limit' : ''}
+                      </title>
+                      <path
+                        d={l.d}
+                        transform={`translate(${c.x} ${c.y}) scale(${c.s})`}
+                        stroke={ink}
+                        strokeWidth={stroke / c.s}
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                      {[l.start, l.end].map((p, j) => (
+                        <circle
+                          key={j}
+                          cx={c.x + c.s * p.x}
+                          cy={c.y + c.s * p.y}
+                          r={radius}
+                          fill={j ? '#2465d0' : '#e64d1d'}
+                          stroke="white"
+                          strokeWidth={radius * 0.36}
+                        />
+                      ))}
+                      {numbered && pitch > 4 && (
+                        <g transform={`translate(${x} ${y})`}>
+                          <circle r="9" fill={ink} stroke="white" strokeWidth="1.6" />
+                          <text
+                            textAnchor="middle"
+                            y="3.5"
+                            fontWeight="650"
+                            fontSize={n > 99 ? 8 : 10}
+                            fill="white"
+                          >
+                            {n}
+                          </text>
+                        </g>
+                      )}
+                    </>
                   )}
+                  {l.leads.map((path, j) => {
+                    const points = path.map((p) => c.x + c.s * p.x + ',' + (c.y + c.s * p.y)).join(' ')
+                    const weight = Math.max(1.6, Math.min(3.2, pitch * 0.17))
+                    return (
+                      <g key={j} fill="none" strokeLinejoin="round" strokeLinecap="round">
+                        <polyline
+                          points={points}
+                          stroke="white"
+                          strokeWidth={weight + 1.1}
+                          strokeDasharray={j ? '5 7' : undefined}
+                        />
+                        <polyline
+                          data-lead={j ? 'return' : 'supply'}
+                          points={points}
+                          stroke={j ? '#175ac3' : '#dc410c'}
+                          strokeWidth={weight}
+                          strokeDasharray={j ? '5 7' : undefined}
+                        />
+                      </g>
+                    )
+                  })}
                 </g>
               )
             })}

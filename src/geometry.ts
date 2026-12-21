@@ -232,3 +232,30 @@ export function routingArea(group: Room, blocked: Room[], setback: number) {
   engine.Execute(result, -Math.ceil(setback * scale))
   return outlines(result)
 }
+
+// Internal room boundaries are shared slab, including groups that span rooms.
+// Inset the union as a whole so disconnected floors stay disconnected.
+export function connectionRegion(
+  rooms: Room[],
+  zones: Room[],
+  margin: number,
+  lanes: { group: Room; inset: number }[] = [],
+) {
+  const resize = (paths: C.Paths, delta: number) => {
+    const engine = new C.ClipperOffset(2, 0.02 * scale),
+      out: C.Paths = []
+    engine.AddPaths(paths, C.JoinType.jtMiter, C.EndType.etClosedPolygon)
+    engine.Execute(out, Math.round(delta * scale))
+    return out
+  }
+  const floor = clip(rooms.map(path), [], C.ClipType.ctUnion)
+  const blocked = zones
+    .filter((z) => z.kind === 'keepout')
+    .flatMap((z) => resize([path(z)], (z.clearance ?? 0) + margin))
+  const heated = lanes.flatMap(({ group, inset }) => resize([path(group)], -inset))
+  return {
+    floor: outlines(floor),
+    blocked: outlines(blocked),
+    free: outlines(clip(resize(floor, -margin), [...blocked, ...heated])),
+  }
+}

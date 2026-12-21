@@ -1,0 +1,191 @@
+import { connectionRegion } from './geometry.ts'
+import type { Point, Plan, Room } from './model.ts'
+import type { Manifold } from './piping.ts'
+
+type Edge = [Point, Point]
+const eps = 1e-7
+const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
+const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+function edgesOf(rings: Point[][]) {
+  return rings.flatMap((r) => r.map((p, i): Edge => [p, r[(i + 1) % r.length]]))
+}
+function on(a: Point, b: Point, p: Point) {
+  return (
+    Math.abs(cross(a, b, p)) < eps &&
+    (p.x - a.x) * (p.x - b.x) <= eps &&
+    (p.y - a.y) * (p.y - b.y) <= eps
+  )
+}
+function inside(edges: Edge[], p: Point) {
+  let hit = false
+  for (const [a, b] of edges) {
+    if (on(a, b, p)) return true
+    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y)) hit = !hit
+  }
+  return hit
+}
+function nearest(edges: Edge[], p: Point) {
+  let best = Infinity,
+    q: Point | undefined
+  for (const [a, b] of edges) {
+    const x = b.x - a.x,
+      y = b.y - a.y
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y)))
+    const candidate = { x: a.x + t * x, y: a.y + t * y },
+      d = distance(candidate, p)
+    if (d < best) {
+      best = d
+      q = candidate
+    }
+  }
+  return q
+}
+function crosses(a: Point, b: Point, c: Point, d: Point) {
+  return cross(a, b, c) * cross(a, b, d) < -eps && cross(c, d, a) * cross(c, d, b) < -eps
+}
+// Endpoints are in the free region. Reject proper crossings and check
+// every interval between grazed vertices, including collinear boundaries.
+function visible(edges: Edge[], a: Point, b: Point) {
+  const cuts = [a, b]
+  for (const [c, d] of edges) {
+    if (crosses(a, b, c, d)) return false
+    if (on(a, b, c)) cuts.push(c)
+  }
+  if (cuts.length > 2) cuts.sort((p, q) => distance(a, p) - distance(a, q))
+  for (let i = 1; i < cuts.length; i++) {
+    const p = cuts[i - 1],
+      q = cuts[i]
+    if (!inside(edges, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 })) return false
+  }
+  return true
+}
+
+export function pathLength(path: Point[]) {
+  return path.reduce((n, p, i) => (i ? n + distance(path[i - 1], p) : 0), 0)
+}
+
+// Only reflex vertices can be turning points of a shortest polygonal path.
+// Reuse the visibility graph and shortest paths for every port on a manifold.
+function network(rings: Point[][]) {
+  const edges = edgesOf(rings)
+  const nodes = rings.flatMap((r) =>
+    r.filter((p, i) => cross(r[(i + r.length - 1) % r.length], p, r[(i + 1) % r.length]) < 0),
+  )
+  let links: number[][] | undefined
+  function from(origin: Point) {
+    if (!inside(edges, origin)) return
+    const costs: number[] = [],
+      prev: number[] = []
+    function build() {
+      if (nodes.length * nodes.length * edges.length > 8000000) return
+      links ??= nodes.map((a, i) =>
+        nodes.flatMap((b, j) => (j !== i && visible(edges, a, b) ? [j] : [])),
+      )
+      const done = new Set<number>()
+      nodes.forEach((p, i) => {
+        costs[i] = visible(edges, origin, p) ? distance(origin, p) : Infinity
+        prev[i] = -1
+      })
+      for (;;) {
+        let best = -1
+        for (let i = 0; i < nodes.length; i++) {
+          if (!done.has(i) && costs[i] < (best === -1 ? Infinity : costs[best])) best = i
+        }
+        if (best < 0) break
+        done.add(best)
+        for (const j of links[best]) {
+          const next = costs[best] + distance(nodes[best], nodes[j])
+          if (next < costs[j]) {
+            costs[j] = next
+            prev[j] = best
+          }
+        }
+      }
+    }
+    return (end: Point): Point[] | undefined => {
+      if (!inside(edges, end)) return
+      if (visible(edges, origin, end)) return [origin, end]
+      if (!costs.length) build()
+      let best = Infinity,
+        index = -1
+      for (let i = 0; i < costs.length; i++) {
+        const length = costs[i] + distance(nodes[i], end)
+        if (length < best && visible(edges, nodes[i], end)) {
+          best = length
+          index = i
+        }
+      }
+      if (index < 0) return
+      const path = [end]
+      while (index >= 0) {
+        path.push(nodes[index])
+        index = prev[index]
+      }
+      return [origin, ...path.reverse()]
+    }
+  }
+  return { from, edges }
+}
+
+export function connectionPlanner(plan: Plan, defaultSpacing: number) {
+  const zones = plan.zones ?? []
+  const groups = zones.filter((g) => g.kind === 'group')
+  const spacing = (g: Room) => g.assignment?.pex?.spacing ?? defaultSpacing
+  const minPitch = Math.min(defaultSpacing, ...groups.map(spacing))
+  const margin = Math.min(0.35, minPitch * 0.08)
+  const region = connectionRegion(plan.rooms, zones, margin)
+  const base = network(region.free)
+  const floor = edgesOf(region.floor),
+    blocks = region.blocked.map((r) => edgesOf([r]))
+  // Place supply and return at different depths within the half-pitch
+  // perimeter strip. These offsets are for planning, not pipe clearances.
+  const channels = [0.34, 0.19].map((fraction) => {
+    const masks = groups.map((group) => ({ group, inset: spacing(group) * fraction }))
+    const region = connectionRegion(plan.rooms, zones, margin, masks)
+    return { fraction, graph: network(region.free) }
+  })
+  const origins = new Map<string, ReturnType<typeof prepare>>()
+  function prepare(m: Manifold) {
+    const source = { x: m.x, y: m.y }
+    // An external manifold connects to the nearest exterior wall only.
+    // Never snap past an exclusion or across a disconnected slab.
+    const wall = inside(floor, source) ? source : nearest(floor, source)
+    if (!wall) return
+    const entry = inside(base.edges, wall) ? wall : nearest(base.edges, wall)
+    if (!entry || distance(wall, entry) > margin * 2 + eps) return
+    for (const block of blocks) {
+      if (
+        inside(block, source) ||
+        inside(block, wall) ||
+        block.some(([a, b]) => crosses(a, b, source, wall) || crosses(a, b, wall, entry))
+      )
+        return
+    }
+    const general = base.from(entry)
+    if (!general) return
+    const lanes = channels.map((c) => c.graph.from(entry))
+    const prefix = [source, wall].filter((p, i) =>
+      i === 0 ? distance(p, wall) > eps : distance(p, entry) > eps,
+    )
+    return { general, lanes, prefix }
+  }
+  function connect(m: Manifold, end: Point, toward: Point, spacing: number, side: number) {
+    if (!origins.has(m.id)) origins.set(m.id, prepare(m))
+    const source = origins.get(m.id)
+    if (!source) return
+    // Extend out from the end of the first/last pass into its perimeter lane.
+    const gap = spacing * (0.5 - channels[side].fraction) + 0.01
+    const gate = {
+      x: end.x + Math.sign(end.x - toward.x) * gap,
+      y: end.y + Math.sign(end.y - toward.y) * gap,
+    }
+    const outer = source.lanes[side]?.(gate)
+    if (outer && inside(base.edges, end) && visible(base.edges, gate, end)) {
+      return { points: [...source.prefix, ...outer, end], shared: false }
+    }
+    const path = source.general(end)
+    if (path) return { points: [...source.prefix, ...path], shared: true }
+  }
+  return connect
+}
+export type Planner = ReturnType<typeof connectionPlanner>

@@ -4,6 +4,7 @@ import { sample, allShapes, readPlan } from '../src/model.ts'
 import { coverage, reshape } from '../src/geometry.ts'
 import { schedule, defaults } from '../src/piping.ts'
 import { suggestGroups } from '../src/grouping.ts'
+import { pathLength } from '../src/connections.ts'
 import { generateRoutes } from '../src/routes.ts'
 
 const group = { ...sample.rooms[0], kind: 'group', id: 'g', openings: [] }
@@ -64,7 +65,13 @@ test('endpoint travel, per-end slack, multiple manifolds and pinned ports use th
   )
   for (const l of r.loops) {
     const d = (p) => Math.hypot(p.x - second.x, p.y - second.y)
-    assert.ok(Math.abs(l.total - l.floor - d(l.start) - d(l.end) - 30) < 1e-6)
+    const [supply, back] = l.leads
+    assert.deepEqual(supply[0], { x: second.x, y: second.y })
+    assert.deepEqual(supply.at(-1), l.start)
+    assert.deepEqual(back[0], l.end)
+    assert.deepEqual(back.at(-1), supply[0])
+    assert.ok(l.travel >= d(l.start) + d(l.end))
+    assert.ok(Math.abs(l.total - l.floor - pathLength(supply) - pathLength(back) - 30) < 1e-6)
     assert.ok(l.start.y > 200)
   }
 })
@@ -96,9 +103,13 @@ test('a full-height keep-out leaves separate runs with clearance and does not in
   }
 })
 
-test('an island can produce uneven run lengths and must expose any over-limit run', () => {
+test('an island needs a third connected loop, and insufficient capacity exposes the over-limit floor run', () => {
   const island = { ...group, kind: 'keepout', id: 'island', x: 96, y: 80, w: 48, h: 56, clearance: 6 }
-  const [r] = run({ ...plan, zones: [group, island] })
+  const [connected] = run({ ...plan, zones: [group, island] })
+  assert.equal(connected.loops.length, 3)
+  assert.ok(connected.loops.every((l) => !l.over && l.leads.length === 2 && l.port))
+  const [r] = run({ ...plan, manifolds: [{ ...m, ports: 2 }], zones: [group, island] })
+  assert.match(r.issues.join(' '), /free ports/)
   assert.ok(r.loops.some((l) => l.over))
   assert.ok(r.loops.every((l) => l.over === l.total > r.row.pex.limit))
   assert.match(r.issues.join(' '), /limit exceeded/)

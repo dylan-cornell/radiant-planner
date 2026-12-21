@@ -120,7 +120,11 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
   const route = props.routes?.find((r) => r.row === row)
   const warning = route ? route.issues.join(' ') : row.warning
   const count = route?.loops.length ?? row.count
-  const total = route ? route.loops.reduce((n, l) => n + l.total, 0) : row.total
+  const total = route?.loops.some((l) => l.blocked)
+    ? null
+    : route
+      ? route.loops.reduce((n, l) => n + l.total, 0)
+      : row.total
   const ms = plan.manifolds ?? []
   const selected = group.id === id
   const a = group.assignment ?? {}
@@ -147,7 +151,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
             {route && !count
               ? 'No route'
               : total === null
-                ? 'Over limit'
+                ? 'Check connection'
                 : pipeLength(total, units) + ' est.'}
           </small>
         </span>
@@ -256,11 +260,28 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
                     )}
                   </strong>
                 </span>
+                {route.loops.some((l) => l.leads.length > 0) && (
+                  <span>
+                    Supply + return
+                    <strong>
+                      {pipeLength(
+                        route.loops.reduce((n, l) => n + l.travel, 0),
+                        units,
+                      )}
+                    </strong>
+                  </span>
+                )}
                 {route.loops.map((l, i) => (
                   <span key={i} className={l.over ? 'warning' : ''}>
                     Run {i + 1}
                     {l.port ? ' · Port ' + l.port : ''}
-                    <strong>{pipeLength(l.total, units)} est.</strong>
+                    <strong>
+                      {l.blocked
+                        ? 'No path'
+                        : !l.port
+                          ? pipeLength(l.floor, units) + ' floor'
+                          : pipeLength(l.total, units) + ' est.'}
+                    </strong>
                   </span>
                 ))}
               </>
@@ -272,7 +293,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
                 {count > 0 && total !== null && (
                   <>
                     <span>
-                      {manifold ? 'Connections per loop' : 'Extra per loop'}
+                      {manifold ? 'Avg. leads + extra' : 'Extra per loop'}
                       <strong>{pipeLength(row.leads, units)}</strong>
                     </span>
                     <span>
@@ -430,8 +451,8 @@ export function PipingPanel(props: PanelProps) {
             )}
             <p>
               {props.routes
-                ? 'Totals use drawn floor runs, extra per end and direct distances to assigned manifolds. Open Routes to review the loop limits.'
-                : 'Estimates use net group area and straight-line connections to a point inside each group. Unassigned estimates omit travel. Bends and detours are not included.'}
+                ? 'Totals use drawn floor runs, extra per end and supply and return paths to assigned manifolds. Open Routes to review the loop limits.'
+                : 'Estimates use net area and planned supply and return paths. Open Routes to see the lines. Unassigned groups omit travel.'}
             </p>
           </>
         )}

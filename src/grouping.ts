@@ -1,7 +1,6 @@
 import {
   coverage,
   footprint,
-  labelPoint,
   palette,
   remainingOutlines,
   reshape,
@@ -9,7 +8,8 @@ import {
   vertices,
 } from './geometry.ts'
 import { allShapes, problem, valid } from './model.ts'
-import { defaults, estimate, schedule } from './piping.ts'
+import { connectionPlanner } from './connections.ts'
+import { defaults, estimate, schedule, sizeFor, maxPorts } from './piping.ts'
 import type { Plan, Room, Point } from './model.ts'
 
 export type GroupOptions = { replace: boolean; split: boolean }
@@ -30,10 +30,17 @@ function fromPoints(pts: Point[], room: Room): Room {
   return shape
 }
 function demand(plan: Plan, shape: Room, net: number) {
-  const pos = labelPoint(shape, []) ?? { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 }
+  const pex = plan.pex ?? defaults
+  const initial = estimate(net, pex, 0)
   const ms = plan.manifolds ?? []
-  const distance = ms.length ? Math.min(...ms.map((m) => Math.hypot(pos.x - m.x, pos.y - m.y))) : 0
-  return estimate(net, plan.pex ?? defaults, distance).count
+  if (!ms.length || !initial.count || initial.count > maxPorts) return initial
+  const candidate = { ...plan, zones: [...(plan.zones ?? []), shape] }
+  const connect = connectionPlanner(candidate, pex.spacing)
+  const options = ms
+    .map((m) => sizeFor(candidate, shape, net, m, connect))
+    .filter((o) => !o.reason)
+    .sort((a, b) => a.count * a.leads - b.count * b.leads)
+  return options.find((o) => o.count <= o.manifold.ports) ?? options[0] ?? initial
 }
 
 // Balance net area instead of gross width, including the clearance around each exclusion.
@@ -42,7 +49,7 @@ function partition(plan: Plan, room: Room, shape: Room, blocked: Room[], limit: 
   function visit(s: Room, budget: number, depth: number): Room[] {
     const area = net(s)
     if (!area) return []
-    const count = demand(plan, s, area)
+    const { count } = demand(plan, s, area)
     if (count <= 1 || depth >= 10 || budget < 2 || count > budget) return [s]
     const target = (area * Math.floor(count / 2)) / count
     const axes: ('x' | 'y')[] = s.w >= s.h ? ['x', 'y'] : ['y', 'x']
@@ -60,6 +67,26 @@ function partition(plan: Plan, room: Room, shape: Room, blocked: Room[], limit: 
         if (Math.abs(n - target) < 0.00001 || hi - lo < 0.00005) break
         if (n < target) lo = at
         else hi = at
+      }
+      // Give the more distant half less floor area. Re-cut once using the
+      // remaining per-loop budget of the two prospective groups.
+      if (
+        plan.manifolds?.length &&
+        parts.length === 2 &&
+        !s.points &&
+        Math.abs(area - s.w * s.h) < 1e-5
+      ) {
+        const [a, b] = parts.sort((a, b) => a[axis] - b[axis])
+        const limit = (plan.pex ?? defaults).limit
+        const first = (limit - demand(plan, a, net(a)).leads) * Math.floor(count / 2)
+        const second = (limit - demand(plan, b, net(b)).leads) * Math.ceil(count / 2)
+        if (first > 0 && second > 0) {
+          const at = s[axis] + ((axis === 'x' ? s.w : s.h) * first) / (first + second)
+          const balanced = splitOutlines(s, axis, at)
+            .flat()
+            .map((pts) => fromPoints(pts, room))
+          if (valid([{ ...s, kind: undefined }, ...balanced])) parts = balanced
+        }
       }
       if (parts.length < 2 || parts.length > budget || !valid([{ ...s, kind: undefined }, ...parts]))
         continue
@@ -93,7 +120,11 @@ export function suggestGroups(plan: Plan, options: GroupOptions) {
       const limit = capacity - added.length - groups.length
       if (limit <= 0)
         throw Error('The plan would exceed the 250 shape limit. Reduce the number of groups.')
-      groups.push(...(options.split ? partition(plan, room, shape, blocked, limit) : [shape]))
+      groups.push(
+        ...(options.split
+          ? partition({ ...plan, zones: [...kept, ...added] }, room, shape, blocked, limit)
+          : [shape]),
+      )
     }
     for (const [i, group] of groups.entries()) {
       const base = room.name + ' group'

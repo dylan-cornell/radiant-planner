@@ -67,7 +67,10 @@ test('group override uses net area and survives manual manifold deletion', () =>
   const p = { ...setup, zones: [{ ...a, assignment: { target: 'm1', pex, pins: [3] } }, b, ex] }
   const first = run(p).groups[0]
   assert.equal(first.floor, 3600)
-  assert.deepEqual(first.ports, [3])
+  // 300 ft on the floor leaves no room for the manifold leads on one port.
+  assert.deepEqual(first.ports, [3, 1])
+  assert.ok(first.leads > 0)
+  assert.equal(first.total, first.floor + 2 * first.leads)
   const removed = withoutManifold(p, 'm1')
   assert.equal(removed.zones[0].assignment.pex, pex)
   assert.equal(removed.zones[0].assignment.target, null)

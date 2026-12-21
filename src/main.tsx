@@ -194,7 +194,10 @@ function App() {
     [plan, circuits],
   )
   const routeAlert = routes?.some(
-    (r) => !r.loops.length || r.loops.some((l) => l.over) || r.loops.length !== r.row.count,
+    (r) =>
+      !r.loops.length ||
+      r.loops.some((l) => l.over || l.blocked || (manifolds.length > 0 && !l.port)) ||
+      r.loops.length !== r.row.count,
   )
 
   function showPiping(nextId = '') {
@@ -1017,9 +1020,10 @@ function App() {
               Keep-outs and extra clearance reduce available area. Group labels show net area.
             </p>
             <p>
-              Select Manifold and tap the plan to place one. In Piping, drag a manifold or tap a group to
-              review assignments. Auto tries larger groups first and chooses the nearest manifold with
-              enough free ports. Set individual loop ports to reserve them.
+              Place a manifold before generating groups to include supply and return lengths. In Piping,
+              drag a manifold or tap a group to review assignments. Auto tries larger groups first and
+              chooses the shortest feasible connection with enough free ports. Set individual loop ports
+              to reserve them.
             </p>
             <p>
               Choose <strong>Routes</strong> after creating a group. Pick a spiral or serpentine pattern,

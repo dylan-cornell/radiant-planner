@@ -1185,7 +1185,7 @@ export function Canvas({
         {(manifolds.length > 0 || !!routes?.length) && (
           <text x="700" y="974" fontSize="15" textAnchor="middle" fill="#47576a">
             {routes?.length
-              ? 'Floor runs only · Manifold connections omitted · Review gaps, red runs and bend limits before installation.'
+              ? 'Orange supply · Dashed blue return · Verify connections, crossings and bend radii before installation.'
               : 'Estimated loops only · Verify actual routes, lengths and available ports before installation.'}
           </text>
         )}

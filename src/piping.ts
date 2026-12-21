@@ -1,5 +1,8 @@
 import type { Plan, Room, Point, Units } from './model.ts'
-import { labelPoint } from './geometry.ts'
+import { field, maxPorts } from './routes.ts'
+import { connectionPlanner } from './connections.ts'
+import type { Planner } from './connections.ts'
+export { maxPorts }
 
 export type Manifold = Point & { id: string; name: string; ports: number; vertical: boolean }
 export type Pex = { size: string; spacing: number; limit: number; allowance: number }
@@ -10,7 +13,7 @@ export const defaults: Pex = { size: '1/2″', spacing: 9, limit: 3600, allowanc
 export const sizes = ['3/8″', '1/2″', '5/8″', '3/4″', '12 mm', '16 mm', '17 mm', '20 mm']
 export const pipeLength = (n: number, u: Units) =>
   +(u === 'ft' ? n / 12 : n * 0.0254).toFixed(1) + ' ' + u
-export const maxPorts = 48
+
 export const maxManifolds = 64
 
 export function validPex(p: Pex) {
@@ -90,9 +93,52 @@ export type CircuitPlan = ReturnType<typeof estimate> & {
   ports: number[]
   warning: string
 }
-export type Schedule = { groups: CircuitPlan[]; banks: Map<string, (Port | null)[]> }
+export type Schedule = { connect: Planner; groups: CircuitPlan[]; banks: Map<string, (Port | null)[]> }
+
+// Try the actual endpoints for each candidate loop count. Retain the
+// net-area allowance as a conservative floor budget for rectangular strips.
+export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold, connect: Planner) {
+  const pex = group.assignment?.pex ?? plan.pex ?? defaults
+  const initial = estimate(net, pex, 0)
+  const row: CircuitPlan = { group, pex, manifold, ports: [], warning: '', ...initial }
+  const fail = (reason: string) => ({ ...initial, manifold, reason, total: null, leads: 0 })
+  if (!initial.count || initial.count > maxPorts) return { ...initial, manifold, reason: '' }
+  let last: ReturnType<typeof estimate> | undefined
+  for (let count = initial.count; count <= maxPorts; count++) {
+    row.count = count
+    try {
+      const { loops, regular } = field(row, plan.zones ?? [], plan.routing ?? 'spiral', connect)
+      if (!loops.length) break
+      if (loops.some((l) => l.blocked))
+        return fail('No clear path to the manifold. Check floor boundaries and keep-outs.')
+      const leads = loops.reduce((n, l) => n + l.travel + 2 * pex.allowance, 0) / loops.length
+      const amount = loops.length
+      const need = Math.max(
+        ...loops.map(
+          (l) =>
+            l.travel +
+            2 * pex.allowance +
+            (regular ? Math.max(l.floor, initial.floor / amount) : l.floor),
+        ),
+      )
+      if (loops.some((l) => l.travel + 2 * pex.allowance >= pex.limit)) break
+      last = { floor: initial.floor, leads, count: amount, total: initial.floor + amount * leads }
+      if (need <= pex.limit + 1e-6) return { ...last, manifold, reason: '' }
+      if (amount < count) break
+      count = Math.max(count, amount)
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : 'Could not plan connections.')
+    }
+  }
+  if (last)
+    return { ...last, manifold, reason: 'Loop limit exceeded. Split the group or move the manifold.' }
+  return fail('No loop fits the available space or length limit. Review spacing and manifold position.')
+}
 
 export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
+  const connect: Planner = plan.manifolds?.length
+    ? connectionPlanner(plan, plan.pex?.spacing ?? defaults.spacing)
+    : () => undefined
   const ms = plan.manifolds ?? []
   const banks = new Map(ms.map((m) => [m.id, Array<Port | null>(m.ports).fill(null)]))
   const groups: CircuitPlan[] = (plan.zones ?? [])
@@ -103,11 +149,9 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     })
   function candidates(row: CircuitPlan) {
     const g = row.group
-    const pos = labelPoint(g, []) ?? { x: g.x + g.w / 2, y: g.y + g.h / 2 }
-    return ms.map((m) => ({
-      manifold: m,
-      ...estimate(usable.get(g.id) ?? 0, row.pex, Math.hypot(m.x - pos.x, m.y - pos.y)),
-    }))
+    return ms
+      .filter((m) => !g.assignment?.target || g.assignment.target === m.id)
+      .map((m) => sizeFor(plan, g, usable.get(g.id) ?? 0, m, connect))
   }
   // Reserve pinned ports across all manual groups before filling the gaps.
   const manual = groups.filter((r) => r.group.assignment?.target)
@@ -115,6 +159,7 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     const choice = candidates(row).find((m) => m.manifold.id === row.group.assignment!.target)
     if (!choice) continue
     Object.assign(row, choice)
+    row.warning = choice.reason
     const bank = banks.get(choice.manifold.id)!
     row.ports = Array(Math.min(row.count, maxPorts)).fill(0)
     row.ports.forEach((_, i) => {
@@ -148,16 +193,18 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     .sort((a, b) => b.floor - a.floor)
   for (const row of auto) {
     if (!row.floor) continue
-    const options = candidates(row).sort((a, b) => a.leads - b.leads)
+    const options = candidates(row).sort((a, b) => a.count * a.leads - b.count * b.leads)
     const choice = options.find(
-      (o) => o.count > 0 && o.count <= banks.get(o.manifold.id)!.filter((p) => !p).length,
+      (o) => !o.reason && o.count > 0 && o.count <= banks.get(o.manifold.id)!.filter((p) => !p).length,
     )
     if (!choice) {
       row.warning = !ms.length
         ? 'Place a manifold to assign this group.'
-        : options.every((o) => !o.count)
-          ? 'Connection lengths exceed the loop limit.'
-          : 'No single manifold has enough free ports within the loop limit.'
+        : options.every((o) => o.reason)
+          ? options[0].reason
+          : options.every((o) => !o.count)
+            ? 'Connection lengths exceed the loop limit.'
+            : 'No single manifold has enough free ports within the loop limit.'
       continue
     }
     Object.assign(row, choice)
@@ -169,5 +216,5 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     else if (!row.count) row.warning = 'Connection lengths exhaust the loop limit.'
     else if (row.group.assignment?.target === null) row.warning = 'No manifold assigned.'
   }
-  return { groups, banks }
+  return { groups, banks, connect }
 }

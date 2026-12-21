@@ -1,7 +1,9 @@
 import { footprint, routingArea } from './geometry.ts'
 import type { Pattern, Point, Room } from './model.ts'
 import type { CircuitPlan, Schedule } from './piping.ts'
-import { maxPorts } from './piping.ts'
+import { pathLength } from './connections.ts'
+import type { Planner } from './connections.ts'
+export const maxPorts = 48
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const coord = (p: Point) => p.x + ',' + p.y
@@ -194,13 +196,17 @@ function scan(row: CircuitPlan, blocked: Room[]) {
   )
 }
 
-function loop(points: Point[], row: CircuitPlan, i: number) {
+function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner) {
   const { pex, manifold: m } = row
   const start = points[0],
     end = points.at(-1)!
   const direction = { x: Math.sign(points[1].x - start.x), y: Math.sign(points[1].y - start.y) }
   const { d, floor } = centerline(points, pex.spacing)
-  const travel = m ? distance(m, start) + distance(m, end) : 0
+  const supply = m && connect(m, start, points[1], pex.spacing, 0)
+  const back = m && connect(m, end, points.at(-2)!, pex.spacing, 1)
+  const blocked = !!m && (!supply || !back)
+  const leads = supply && back ? [supply.points, back.points.slice().reverse()] : []
+  const travel = leads.reduce((sum, path) => sum + pathLength(path), 0)
   const total = floor + travel + 2 * pex.allowance
   return {
     d,
@@ -210,48 +216,104 @@ function loop(points: Point[], row: CircuitPlan, i: number) {
     direction,
     travel,
     total,
+    leads,
+    blocked,
+    shared: !!(supply?.shared || back?.shared),
     port: row.ports[i],
-    over: total > pex.limit + 1e-6,
+    over: !blocked && total > pex.limit + 1e-6,
   }
 }
+
 export type Loop = ReturnType<typeof loop>
 export type Route = { row: CircuitPlan; pattern: Pattern; loops: Loop[]; issues: string[] }
+
+// Mirror each rectangular field independently. A reachable pair in the
+// perimeter lanes takes priority over an approach across a heated field.
+function oriented(points: Point[], row: CircuitPlan, i: number, connect: Planner, regular: boolean) {
+  const first = loop(points, row, i, connect)
+  if (!regular || !row.manifold) return first
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y)
+  const x = Math.min(...xs) + Math.max(...xs),
+    y = Math.min(...ys) + Math.max(...ys)
+  const score = (l: Loop) => (l.blocked ? Infinity : (l.shared ? 1e7 : 0) + l.travel)
+  let best = first
+  for (const flip of [1, 2, 3]) {
+    const trial = loop(
+      points.map((p) => ({ x: flip & 1 ? x - p.x : p.x, y: flip & 2 ? y - p.y : p.y })),
+      row,
+      i,
+      connect,
+    )
+    if (score(trial) < score(best)) best = trial
+  }
+  return best
+}
+
+export function field(
+  row: CircuitPlan,
+  zones: Room[],
+  preferred: Pattern,
+  connect: Planner,
+  budget = 60000,
+) {
+  const { group: g, count } = row
+  const blocked = zones.filter((r) => {
+    const c = r.clearance ?? 0
+    return (
+      r.kind === 'keepout' &&
+      r.x - c < g.x + g.w &&
+      r.x + r.w + c > g.x &&
+      r.y - c < g.y + g.h &&
+      r.y + r.h + c > g.y
+    )
+  })
+  const regular = (!g.points || Math.abs(footprint(g) - g.w * g.h) < 1e-6) && !blocked.length
+  const pattern = regular ? preferred : 'serpentine'
+  if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
+  const points = !count ? [] : regular ? rectangles(row, pattern) : scan(row, blocked)
+  const size = points.reduce((n, p) => n + p.length, 0)
+  if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
+  const loops = points.map((p, i) => oriented(p, row, i, connect, regular))
+  return { regular, pattern, loops, size }
+}
+
 export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pattern): Route[] {
-  const exclusions = zones.filter((r) => r.kind === 'keepout')
   let budget = 60000
   return schedule.groups.map((row) => {
-    const { group: g, count } = row
-    const blocked = exclusions.filter((r) => {
-      const c = r.clearance ?? 0
-      return r.x - c < g.x + g.w && r.x + r.w + c > g.x && r.y - c < g.y + g.h && r.y + r.h + c > g.y
-    })
-    const regular = (!g.points || Math.abs(footprint(g) - g.w * g.h) < 1e-6) && !blocked.length
-    const pattern = regular ? preferred : 'serpentine'
     const issues = row.warning ? [row.warning] : []
-    let loops: Loop[] = []
     try {
-      if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
-      if (count) {
-        const points = regular ? rectangles(row, pattern) : scan(row, blocked)
-        const size = points.reduce((n, p) => n + p.length, 0)
-        if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
-        budget -= size
-        loops = points.map((p, i) => loop(p, row, i))
-        if (!loops.length) issues.push('No passes fit. Review spacing, clearances or group width.')
-        else {
-          if (!regular)
-            issues.push('Irregular area uses serpentine passes. Check gaps, turns and separate runs.')
-          if (loops.length !== count)
-            issues.push(
-              'Run count differs from the port estimate. Split this group and review assignments.',
-            )
-          if (loops.some((l) => l.over))
-            issues.push('Loop limit exceeded. Split the group or move its manifold closer.')
+      const { regular, pattern, loops, size } = field(row, zones, preferred, schedule.connect, budget)
+      budget -= size
+      // Unreserved ends have no physical destination. Retain the floor
+      // drawing but do not draw a connection or charge fictional travel.
+      for (const l of loops)
+        if (!l.port && row.manifold && !l.blocked) {
+          l.leads = []
+          l.travel = 0
+          l.total = l.floor + 2 * row.pex.allowance
+          l.over = l.total > row.pex.limit + 1e-6
+          l.shared = false
         }
+      if (!loops.length && row.count)
+        issues.push('No passes fit. Review spacing, clearances or group width.')
+      if (loops.length) {
+        if (!regular)
+          issues.push('Irregular area uses serpentine passes. Check gaps, turns and separate runs.')
+        if (loops.length !== row.count)
+          issues.push(
+            'Run count differs from the port estimate. Split this group and review assignments.',
+          )
+        if (loops.some((l) => l.blocked) && !row.warning)
+          issues.push('No clear path to the manifold. Move it or review exclusions.')
+        if (loops.some((l) => l.shared)) issues.push('Check lead crossings through the heated area.')
+        if (loops.some((l) => l.over))
+          issues.push('Loop limit exceeded. Split the group or move its manifold closer.')
       }
+      return { row, pattern, issues, loops }
     } catch (error) {
       issues.push(error instanceof Error ? error.message : 'Unable to route this group.')
+      return { row, pattern: preferred, issues, loops: [] }
     }
-    return { row, pattern, issues, loops }
   })
 }

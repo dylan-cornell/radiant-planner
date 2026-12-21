@@ -1,3 +1,5 @@
+import { pipeLength } from './piping.ts'
+import { generateRoutes } from './routes.ts'
 import type { Route } from './routes.ts'
 import { RouteLayer } from './RouteLayer.tsx'
 import { useMemo, useState } from 'react'
@@ -18,7 +20,18 @@ export function Diagram({
   routes?: Route[]
   focus?: string
 }) {
-  const b = routes?.find((r) => r.row.group.id === focus)?.row.group ?? bounds(plan.rooms)
+  const ms = plan.manifolds ?? []
+  const focusRoute = routes?.find((r) => r.row.group.id === focus)
+  const markers = ms.map((m) => ({ ...m, openings: [], w: 0, h: 0 }))
+  const b = focusRoute
+    ? bounds([
+        focusRoute.row.group,
+        ...markers.filter((m) => m.id === focusRoute.row.manifold?.id),
+        ...focusRoute.loops.flatMap((l) =>
+          l.leads.flat().map((p) => ({ ...p, id: '', name: '', w: 0, h: 0, openings: [] })),
+        ),
+      ])
+    : bounds([...plan.rooms, ...markers])
   const zones = plan.zones ?? []
   const exclusions = zones.filter((g) => g.kind === 'keepout')
   const scale = Math.min(452 / b.w, 180 / b.h)
@@ -47,7 +60,7 @@ export function Diagram({
       {zones
         .filter((g) => g.kind === 'group')
         .map((g) => {
-          const isNew = !!routes || added.includes(g)
+          const isNew = (!!routes && !added.length) || added.includes(g)
           return (
             <polygon
               key={g.id}
@@ -55,7 +68,7 @@ export function Diagram({
               strokeWidth="1.8"
               stroke={isNew ? color(g) : '#748295'}
               fill={isNew ? color(g) : '#748295'}
-              fillOpacity={routes?.length ? 0.05 : isNew ? 0.24 : 0.14}
+              fillOpacity={routes?.length && !added.length ? 0.05 : isNew ? 0.24 : 0.14}
               strokeDasharray={isNew ? undefined : '4 3'}
             />
           )
@@ -77,7 +90,13 @@ export function Diagram({
         </g>
       ))}
       {routes && (
-        <RouteLayer routes={routes} c={{ x: x(0), y: y(0), s: scale }} focus={focus} numbered={false} />
+        <RouteLayer
+          routes={routes}
+          c={{ x: x(0), y: y(0), s: scale }}
+          focus={focus}
+          numbered={false}
+          leadsOnly={!!added.length}
+        />
       )}
       {added.map((g, i) => {
         const p = labelPoint(g, exclusions)
@@ -91,6 +110,14 @@ export function Diagram({
           </g>
         )
       })}
+      {ms.map((m, i) => (
+        <g key={m.id} transform={'translate(' + x(m.x) + ' ' + y(m.y) + ')'}>
+          <rect x="-12" y="-8" width="24" height="16" rx="4" fill="#192c47" stroke="white" />
+          <text textAnchor="middle" y="3.5" fill="white" fontSize="10" fontWeight="600">
+            M{i + 1}
+          </text>
+        </g>
+      ))}
     </svg>
   )
 }
@@ -107,7 +134,7 @@ export function GroupPreview({
   cancel: () => void
 }) {
   const [replace, setReplace] = useState(false)
-  const [split, setSplit] = useState(false)
+  const [split, setSplit] = useState(!!plan.manifolds?.length)
   const count = plan.zones?.filter((r) => r.kind === 'group').length ?? 0
   const result = useMemo(() => {
     try {
@@ -117,6 +144,13 @@ export function GroupPreview({
     }
   }, [plan, replace, split])
   const preview = result instanceof Error ? undefined : result
+  const routes = useMemo(
+    () =>
+      preview && plan.manifolds?.length && preview.added.length
+        ? generateRoutes(preview.circuits, preview.proposed.zones ?? [], plan.routing ?? 'spiral')
+        : undefined,
+    [preview, plan],
+  )
   const added = preview?.added ?? []
   const rows = preview?.circuits.groups.filter((row) => added.includes(row.group)) ?? []
   const warnings = plan.manifolds?.length && preview?.circuits.groups.some((r) => r.warning)
@@ -136,7 +170,7 @@ export function GroupPreview({
         <p>
           Targets one loop per group using PEX defaults
           {plan.manifolds?.length
-            ? ' and straight-line travel to the nearest manifold.'
+            ? ' and both paths to the manifold.'
             : '. Add a manifold to include travel.'}
         </p>
       )}
@@ -156,20 +190,37 @@ export function GroupPreview({
       {result instanceof Error && <p className="issue">{result.message}</p>}
       {preview && (
         <>
-          <Diagram plan={preview.proposed} added={added} />
+          <Diagram plan={preview.proposed} added={added} routes={routes} />
           {added.length > 0 ? (
             <>
               <div className="groupTable">
-                {rows.map(({ group, count }, i) => (
-                  <div className="proposal" key={group.id}>
-                    <b style={{ background: color(group) }}>{i + 1}</b>
-                    <span title={group.name}>{group.name}</span>
-                    <small>{area(preview.stats.usable.get(group.id) ?? 0, units)}</small>
-                    <small>
-                      {count ? '~' + count + (count === 1 ? ' loop' : ' loops') : 'Check limit'}
-                    </small>
-                  </div>
-                ))}
+                {rows.map(({ group, count, manifold }, i) => {
+                  const route = routes?.find((r) => r.row.group === group)
+                  const travel = route?.loops.reduce((sum, l) => sum + l.travel, 0)
+                  return (
+                    <div className="proposal" key={group.id}>
+                      <b style={{ background: color(group) }}>{i + 1}</b>
+                      <span title={group.name}>
+                        {group.name}
+                        {routes && (
+                          <small className="groupTravel">
+                            {manifold && travel !== undefined && !route?.loops.some((l) => l.blocked)
+                              ? 'M' +
+                                (plan.manifolds!.indexOf(manifold) + 1) +
+                                ' · ' +
+                                pipeLength(travel, units) +
+                                ' leads'
+                              : 'Check connection'}
+                          </small>
+                        )}
+                      </span>
+                      <small>{area(preview.stats.usable.get(group.id) ?? 0, units)}</small>
+                      <small>
+                        {count ? '~' + count + (count === 1 ? ' loop' : ' loops') : 'Check limit'}
+                      </small>
+                    </div>
+                  )
+                })}
               </div>
               {multi && (
                 <p className="issue">
@@ -178,7 +229,7 @@ export function GroupPreview({
               )}
               {warnings ? (
                 <p className="issue">
-                  <TriangleAlert size={15} /> Review manifold capacity and assignments in Piping.
+                  <TriangleAlert size={15} /> Check paths, available ports and assignments in Piping.
                 </p>
               ) : null}
             </>

@@ -3,7 +3,8 @@ import { Check, TriangleAlert } from 'lucide-react'
 import { Diagram } from './GroupPreview.tsx'
 import { color } from './geometry.ts'
 import { generateRoutes } from './routes.ts'
-import { pipeLength } from './piping.ts'
+import { coverage } from './geometry.ts'
+import { pipeLength, schedule as allocate } from './piping.ts'
 import type { Schedule } from './piping.ts'
 import type { Pattern, Plan, Units } from './model.ts'
 
@@ -22,12 +23,18 @@ export function RoutePreview({
 }) {
   const [pattern, setPattern] = useState<Pattern>(plan.routing ?? 'spiral')
   const [focus, setFocus] = useState('')
-  const routes = useMemo(
-    () => generateRoutes(schedule, plan.zones ?? [], pattern),
-    [schedule, plan, pattern],
-  )
+  const routes = useMemo(() => {
+    const zones = plan.zones ?? []
+    const selected =
+      pattern === (plan.routing ?? 'spiral')
+        ? schedule
+        : allocate({ ...plan, routing: pattern }, coverage(zones).usable)
+    return generateRoutes(selected, zones, pattern)
+  }, [schedule, plan, pattern])
   const loops = routes.flatMap((r) => r.loops)
   const floor = loops.reduce((sum, l) => sum + l.floor, 0)
+  const travel = loops.reduce((sum, l) => sum + l.travel, 0)
+  const incomplete = routes.some((r) => !r.row.manifold || r.loops.some((l) => l.blocked || !l.port))
   const over = loops.filter((l) => l.over).length
   const missing = routes.filter((r) => !r.loops.length).length
   let index = 0
@@ -73,9 +80,16 @@ export function RoutePreview({
         </strong>
         <strong>{pipeLength(floor, units)} on floor</strong>
       </div>
+      {travel > 0 && (
+        <div className="routeSummary">
+          <span>Supply + return</span>
+          <strong>{pipeLength(travel, units)}</strong>
+        </div>
+      )}
       <p>
-        Totals include extra per end and estimated straight-line travel to assigned manifolds. Check
-        coverage and bend radii before installation.
+        Totals include both leads and extra per end. Shared paths are schematic. Check crossings, walls
+        and bend radii.
+        {incomplete && ' Runs without a connection show floor length only.'}
       </p>
       {(over > 0 || missing > 0) && (
         <p role="alert" className="issue">
@@ -114,8 +128,13 @@ export function RoutePreview({
                       : 'M' + (bank + 1) + (l.port ? ' · Port ' + l.port : ' · No port')}
                   </span>
                   <span>
-                    {l.over && <TriangleAlert size={14} />} {pipeLength(l.total, units)} /{' '}
-                    {pipeLength(row.pex.limit, units)}
+                    {l.over && <TriangleAlert size={14} />}{' '}
+                    {l.blocked || bank < 0 || !l.port
+                      ? pipeLength(l.floor, units) + ' floor'
+                      : pipeLength(l.total, units) + ' / ' + pipeLength(row.pex.limit, units)}
+                    {l.leads.length > 0 && (
+                      <small className="leadLength">{pipeLength(l.travel, units)} leads</small>
+                    )}
                   </span>
                 </div>
               ))}
