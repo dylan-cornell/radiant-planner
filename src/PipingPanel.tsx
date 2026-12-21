@@ -4,6 +4,7 @@ import {
   ArrowRightLeft,
   ChevronDown,
   Plus,
+  Printer,
   RotateCw,
   SlidersHorizontal,
   Trash2,
@@ -19,6 +20,7 @@ type PanelProps = {
   plan: Plan
   units: Units
   routes?: Route[]
+  report: () => void
   schedule: Schedule
   id: string
   pick: (id: string) => void
@@ -482,6 +484,10 @@ export function PipingPanel(props: PanelProps) {
           <p>Create a heating group with the Group tool or from a room’s properties.</p>
         ) : (
           <>
+            <button className="reportLink" onClick={props.report}>
+              <Printer size={16} />
+              Print &amp; materials
+            </button>
             {groups.map((row) => (
               <GroupCard key={row.group.id} row={row} props={props} />
             ))}

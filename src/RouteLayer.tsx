@@ -6,12 +6,14 @@ export function RouteLayer({
   routes,
   c,
   focus,
+  sheet = false,
   numbered = true,
   leadsOnly = false,
 }: {
   routes: Route[]
   c: Point & { s: number }
   focus?: string
+  sheet?: boolean
   numbered?: boolean
   leadsOnly?: boolean
 }) {
@@ -23,7 +25,11 @@ export function RouteLayer({
       {routes.map(({ row, loops }) => {
         const { group, pex } = row
         const dim = highlight && group.id !== focus && row.manifold?.id !== focus
-        const pitch = pex.spacing * c.s
+        if (sheet && dim) {
+          index += loops.length
+          return null
+        }
+        const pitch = (group.lock?.spacing ?? pex.spacing) * c.s
         const stroke = Math.min(pitch * 0.45, Math.max(1.15, Math.min(4, pitch * 0.19)))
         const radius = Math.min(pitch * 0.34, 4)
         return (
@@ -31,14 +37,17 @@ export function RouteLayer({
             {loops.map((l, i) => {
               const n = ++index
               const ink = l.over || l.tight ? '#bd2936' : color(group)
-              const x = c.x + c.s * l.start.x + l.direction.x * 14,
-                y = c.y + c.s * l.start.y + l.direction.y * 14
+              const offset = sheet
+                ? (Math.hypot(l.points[1].x - l.start.x, l.points[1].y - l.start.y) * c.s) / 2
+                : 14
+              const x = c.x + c.s * l.start.x + l.direction.x * offset,
+                y = c.y + c.s * l.start.y + l.direction.y * offset
               return (
                 <g key={i} data-loop={n}>
                   {!leadsOnly && (
                     <>
                       <title>
-                        {group.name} · Loop {i + 1}
+                        {group.name} · Loop {sheet ? n : i + 1}
                         {l.over ? ' · Over limit' : ''}
                         {l.tight ? ' · Bend radius too small' : ''}
                       </title>
@@ -61,8 +70,8 @@ export function RouteLayer({
                           strokeWidth={radius * 0.36}
                         />
                       ))}
-                      {numbered && pitch > 4 && (
-                        <g transform={`translate(${x} ${y})`}>
+                      {numbered && (sheet || pitch > 4) && (
+                        <g transform={`translate(${x} ${y}) scale(${sheet ? 1.45 : 1})`}>
                           <circle r="9" fill={ink} stroke="white" strokeWidth="1.6" />
                           <text
                             textAnchor="middle"

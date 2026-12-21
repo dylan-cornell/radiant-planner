@@ -4,7 +4,16 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.6.0 · Manual loop editing, route locks and validation** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.7.0 · Printable drawings, loop schedules and material estimates** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Printing and estimating materials
+
+1. Open **Routes** and choose **Show on plan** to apply the layout. Review any flagged groups. Before applying routes you can still print a floor plan and see a preliminary estimate based on group areas and the available connection estimates.
+2. Choose **Export → Print & materials** on a phone, tablet or desktop. The same report is available in **Piping**. In **Drawing**, select **Add manifold detail sheets** to include a page for each connected manifold. The overview dimensions refer to rooms. Detail dimensions refer to heating groups. Use the dimension labels for measurements because the drawing scales to fit the page.
+3. **Loop schedule** matches the numbered loops to their group, manifold, port and coil. Each connected length includes the rounded floor path, supply and return paths and the configured allowance at each end. Locked loops use their saved geometry and spacing. Incomplete runs remain visible with a dash for the total. Groups without runs appear in the review list.
+4. **Materials** totals connected tubing by PEX size, counts two connection ends per loop and shows the assigned and free ports on each manifold. A connected run with a warning still counts toward the estimate. Check warnings before ordering. Verify fittings, fastening, insulation, controls, bends and hydraulic design separately.
+5. Set **Coil length** and **Reserve** to match your stock. Each report opens with 1,000 ft or 300 m coils and 0% reserve. The planner adds reserve to each stock allocation and rounds it up to the next 0.01 ft or m. This leaves the installed length and limit check unchanged. The planner packs the longest runs first by PEX size and tries balancing across fewer coils when possible. The result may use more coils than the theoretical minimum. A run too long for one coil is flagged and left out of the coil table. The planner never splits a loop across coils.
+6. Use **Print / PDF** to print **All sheets** or the **Current tab**. Choose landscape and your browser’s PDF option to save a copy. **Loop schedule** and **Materials** each have a **CSV** download. Export the project file separately to keep an editable copy.
 
 ## Editing and locking tubing
 
@@ -86,7 +95,7 @@ Moving a room carries zones fully inside it. Resizing walls keeps zones in place
 
 ## Development
 
-Use Node.js 24. Run `npm ci`, then `npm run dev`. The app runs under `/radiant-planner/`. Run `npm test` for the geometry tests and `npm run build` to type-check and generate the static site in `dist/`. Run `npm run preview` to inspect the build locally.
+Use Node.js 24. Run `npm ci`, then `npm run dev`. The app runs under `/radiant-planner/`. Run `npm test` for the planning and reporting tests and `npm run build` to type-check and generate the static site in `dist/`. Run `npm run preview` to inspect the build locally.
 
 Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub Pages settings choose GitHub Actions as the source. Forks with another repository name should update the base path in `vite.config.ts`.
 

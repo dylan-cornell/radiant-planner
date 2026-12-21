@@ -1,3 +1,4 @@
+import { Report } from './Report.tsx'
 import { GroupPreview } from './GroupPreview.tsx'
 import { RoutePreview } from './RoutePreview.tsx'
 import { generateRoutes } from './routes.ts'
@@ -17,6 +18,7 @@ import {
   Redo2,
   CircleHelp,
   Download,
+  Printer,
   Check,
   Plus,
   X,
@@ -250,7 +252,7 @@ function App() {
     }
   }, [plan, units])
   useEffect(() => {
-    if (modal) dialog.current?.showModal()
+    if (modal && modal !== 'Print & materials') dialog.current?.showModal()
     else dialog.current?.close()
   }, [modal])
   function commit(next: Plan) {
@@ -438,6 +440,7 @@ function App() {
   return (
     <div
       className="app"
+      inert={modal === 'Print & materials'}
       onPointerDown={(e) => {
         if (!(e.target as Element).closest('.menuWrap')) setMenu('')
       }}
@@ -551,6 +554,16 @@ function App() {
                 <FileImage />
                 Drawing (.svg)
               </button>
+              <button
+                disabled={!plan.rooms.length}
+                onClick={() => {
+                  setMenu('')
+                  setModal('Print & materials')
+                }}
+              >
+                <Printer />
+                Print &amp; materials
+              </button>
             </div>
           )}
         </div>
@@ -651,6 +664,7 @@ function App() {
               plan={plan}
               units={units}
               schedule={circuits}
+              report={() => setModal('Print & materials')}
               routes={routes}
               id={id}
               pick={showPiping}
@@ -958,6 +972,17 @@ function App() {
           {message}
         </div>
       )}
+      {modal === 'Print & materials' && (
+        <Report
+          plan={plan}
+          units={units}
+          schedule={circuits}
+          routes={routes}
+          close={() => setModal('')}
+          openRoutes={() => setModal('Generate routes')}
+          download={saveFile}
+        />
+      )}
       <dialog
         className={
           modal === 'Auto-generate groups' || modal === 'Generate routes' ? 'generateDialog' : ''
@@ -1043,6 +1068,11 @@ function App() {
               runs in Piping and in the SVG drawing. Use Edit on a loop to slide passes, add a jog or
               move feed points. Keep &amp; lock group preserves those paths and ports. Choose Show on
               plan to save. Unlock regenerates the group.
+            </p>
+            <p>
+              Open <strong>Export → Print &amp; materials</strong> for a dimensioned drawing, loop
+              schedule and tubing list. Use Materials to set coil length and reserve. Choose Print / PDF
+              to print all sheets or just the current tab.
             </p>
             <p>
               Use V for select, H for pan, R for room, M for measure and F to fit the plan. Esc exits

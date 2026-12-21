@@ -1,0 +1,655 @@
+.reportLink {
+  width: 100%;
+  margin: 0 0 12px;
+  color: #12675e;
+  border: 1px solid #a5d2c9;
+  font-size: 13px;
+}
+.report {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #f2f5f8;
+  display: flex;
+  flex-direction: column;
+  color: #202d40;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.reportBar,
+.reportTabs,
+.reportTools,
+.sheetTitle,
+.sheetSum,
+.drawingKey,
+.reportNote,
+.reportWarnings h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.reportBar,
+.reportTabs {
+  background: white;
+  border-bottom: 1px solid #dce3e9;
+  flex: none;
+}
+.reportBar {
+  padding: 10px 22px;
+  gap: 9px;
+}
+.reportBar strong {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.reportBar i {
+  margin: 0 6px;
+}
+.reportBar button:first-child {
+  padding-left: 2px;
+}
+.reportFlame {
+  color: var(--accent);
+  width: 21px;
+}
+.reportBar select,
+.reportTools input:not([type='checkbox']) {
+  border: 1px solid #d1dbe5;
+  border-radius: 7px;
+  padding: 7px;
+  height: 38px;
+  background: #fff;
+  font-size: 14px;
+}
+.reportTabs {
+  justify-content: center;
+  gap: 22px;
+}
+.reportTabs button {
+  color: #607184;
+  font-size: 13px;
+  border-radius: 0;
+  padding: 2px 9px 0;
+  height: 49px;
+  border-bottom: 3px solid transparent;
+}
+.reportTabs button[aria-pressed='true'] {
+  color: #146e63;
+  border-color: #147c70;
+  font-weight: 650;
+}
+.reportScroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reportBody {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 16px 24px 60px;
+}
+.reportNote,
+.reportWarnings {
+  padding: 12px 16px;
+  border-radius: 9px;
+  color: #7c4515;
+  background: #fff5e5;
+  border: 1px solid #f3d5ad;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.reportNote {
+  justify-content: space-between;
+  margin: 0 0 12px;
+}
+.reportNote button {
+  color: #8c4217;
+  border: 1px solid #d59c63;
+}
+.reportTools {
+  font-size: 13px;
+  margin: 0 0 14px;
+  flex-wrap: wrap;
+}
+.reportTools label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: #35475a;
+  margin: 0;
+}
+.reportTools input[type='checkbox'] {
+  accent-color: #147c70;
+  height: 17px;
+  width: 17px;
+  margin: 0;
+}
+.reportTools input:not([type='checkbox']) {
+  width: 96px;
+}
+.reportTools button {
+  border: 1px solid #d1dbe5;
+  background: white;
+  padding: 0 12px;
+  color: #146e63;
+  min-height: 38px;
+}
+.reportSection:not(.active) {
+  display: none;
+}
+.reportSheet {
+  background: white;
+  box-shadow: 0 3px 12px #24324709;
+  border: 1px solid #dce3e9;
+  border-radius: 12px;
+  padding: 26px 32px;
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+}
+.sheetTitle {
+  justify-content: space-between;
+  padding-bottom: 15px;
+  border-bottom: 2px solid #243247;
+  margin-bottom: 14px;
+}
+.sheetTitle h2 {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.7px;
+  margin-top: 5px;
+  line-height: 1.2;
+}
+.sheetTitle small,
+.billStats small {
+  display: block;
+  color: #546378;
+  font-size: 12px;
+  font-weight: 500;
+}
+.sheetTitle > div:first-child small {
+  letter-spacing: 0.65px;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: #147c70;
+}
+.sheetLabel {
+  text-align: right;
+  max-width: 46%;
+  flex-shrink: 0;
+}
+.sheetLabel strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
+.sheetViewport {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheetDrawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 61dvh;
+}
+.zoomDrawing {
+  max-height: 62dvh;
+}
+.zoomDrawing .sheetDrawing {
+  min-width: 1380px;
+  max-height: none;
+}
+.drawingKey {
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 8px 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.drawingKey span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.supplyKey:before,
+.returnKey:before {
+  content: '';
+  width: 23px;
+  border-top: 3px solid #dc410c;
+}
+.returnKey:before {
+  border-top: 3px dashed #175ac3;
+}
+.report .attention {
+  color: #a04219;
+  font-weight: 600;
+}
+.report .good {
+  color: #10695e;
+}
+.reportSheet p {
+  margin: 12px 0 0;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.reportSheet h3 {
+  font-size: 15px;
+  margin: 23px 0 6px;
+  letter-spacing: -0.18px;
+}
+.reportSheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin: 12px 0 0;
+}
+.reportSheet td,
+.reportSheet th {
+  text-align: right;
+  padding: 10px 7px;
+  border-bottom: 1px solid #dfe6ed;
+  line-height: 1.35;
+}
+.reportSheet th {
+  color: #485971;
+  background: #f1f5f8;
+  font-size: 11px;
+  font-weight: 600;
+}
+.reportSheet td:first-child,
+.reportSheet th:first-child,
+.reportSheet td:nth-child(2),
+.reportSheet th:nth-child(2),
+.materialTable:has(.coilCut) td:last-child,
+.materialTable:has(.coilCut) th:last-child {
+  text-align: left;
+}
+.reportSheet tbody tr:nth-child(even) {
+  background: #f9fbfc;
+}
+.reportSheet td small {
+  display: block;
+  color: #5d6b7a;
+  font-size: 11px;
+  margin-top: 2px;
+}
+.reportSheet .loopSchedule td:nth-child(2) {
+  max-width: 175px;
+}
+.loopSchedule td:last-child {
+  max-width: 114px;
+}
+.runBadge {
+  display: inline-block;
+  text-align: center;
+  padding: 0 4px;
+  min-width: 23px;
+  border-radius: 20px;
+  line-height: 23px;
+  color: white;
+  font-weight: 650;
+  font-size: 11px;
+}
+.sheetSum {
+  justify-content: space-between;
+  margin: 15px 0 0;
+  font-size: 13px;
+}
+.billStats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-top: 20px;
+}
+.billStats strong {
+  display: block;
+  font-size: 22px;
+  letter-spacing: -0.45px;
+  font-weight: 650;
+  margin-top: 6px;
+}
+.billStats > div {
+  border-left: 3px solid #4a9e92;
+  padding: 3px 10px;
+}
+.coilCut {
+  display: inline-block;
+  white-space: nowrap;
+  margin-right: 14px;
+}
+.coilCut strong {
+  color: #146e63;
+}
+.reportWarnings h3 {
+  margin: 0;
+  font-size: 13px;
+  gap: 7px;
+}
+.reportWarnings ul {
+  padding-left: 18px;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+@media screen and (max-width: 960px) {
+  .reportSheet {
+    padding: 18px;
+  }
+  .reportBody {
+    padding: 14px 14px 46px;
+  }
+  .reportSheet .loopSchedule thead {
+    display: none;
+  }
+  .reportSheet .loopSchedule,
+  .reportSheet .loopSchedule tbody {
+    display: block;
+  }
+  .reportSheet .loopSchedule tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 10px 5px;
+    border-top: 1px solid var(--line);
+    align-items: center;
+  }
+  .reportSheet .loopSchedule td {
+    text-align: left;
+    border: none;
+    padding: 5px;
+    max-width: none;
+  }
+  .reportSheet .loopSchedule td:nth-child(2) {
+    grid-column: 2/-1;
+    max-width: none;
+    margin-left: calc(34px - 100% / 4);
+  }
+  .reportSheet .loopSchedule td small {
+    display: inline;
+    margin-left: 4px;
+  }
+  .loopSchedule [data-col]::before {
+    content: attr(data-col);
+    display: block;
+    font-size: 10px;
+    color: #667589;
+    font-weight: 500;
+    margin-bottom: 2px;
+  }
+  .materialTable {
+    table-layout: fixed;
+  }
+  .materialTable:has(.coilCut) th:last-child {
+    width: 41%;
+  }
+}
+@media screen and (max-width: 670px) {
+  .reportBar {
+    gap: 5px;
+    padding: 8px 10px;
+  }
+  .reportBar strong,
+  .reportBar i,
+  .reportBar button:first-child span,
+  .reportFlame,
+  .reportTabs svg {
+    display: none;
+  }
+  .reportBar select,
+  .reportTools input:not([type='checkbox']) {
+    font-size: 16px;
+  }
+  .reportBar button.primary {
+    padding: 0 8px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .reportTabs {
+    gap: 2px;
+    justify-content: space-evenly;
+  }
+  .reportTabs button {
+    font-size: 13px;
+    padding: 0 5px;
+    height: 44px;
+  }
+  .reportSheet {
+    padding: 13px;
+    border-radius: 8px;
+  }
+  .reportBody {
+    padding: 12px 10px 35px;
+  }
+  .sheetTitle {
+    align-items: start;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-bottom: 11px;
+  }
+  .sheetTitle h2 {
+    font-size: 17px;
+    letter-spacing: -0.4px;
+  }
+  .sheetTitle > div:first-child small {
+    font-size: 9px;
+  }
+  .sheetLabel strong {
+    font-size: 13px;
+  }
+  .sheetTitle small,
+  .billStats small {
+    font-size: 11px;
+  }
+  .billStats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .billStats strong {
+    font-size: 18px;
+  }
+  .reportTools {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .reportTools label,
+  .reportTools button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .reportTools label:has(input:not([type='checkbox'])) {
+    align-items: start;
+    flex-direction: column;
+  }
+  .reportTools button {
+    padding: 0 7px;
+  }
+  .reportTools input:not([type='checkbox']) {
+    width: 90px;
+  }
+  .reportTools {
+    align-items: end;
+  }
+  .reportSheet .loopSchedule tr {
+    padding: 7px 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .reportSheet .loopSchedule td {
+    font-size: 12px;
+    padding: 4px;
+  }
+  .reportSheet .loopSchedule td:nth-child(2) {
+    margin-left: calc(34px - 100% / 3);
+  }
+  .reportSheet .materialTable,
+  .materialTable tbody {
+    display: block;
+  }
+  .materialTable thead {
+    display: none;
+  }
+  .materialTable tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px 6px;
+    border-top: 1px solid var(--line);
+    padding: 11px 0;
+  }
+  .reportSheet .materialTable td {
+    border: 0;
+    text-align: left;
+    padding: 0 3px;
+    font-size: 12px;
+  }
+  .materialTable td:before {
+    display: block;
+    content: attr(data-col);
+    font-size: 10px;
+    color: #607184;
+    margin-bottom: 3px;
+  }
+  .materialTable td[data-col='Manifold'],
+  .materialTable td[data-col='With reserve'] {
+    grid-column: span 2;
+  }
+  .materialTable td:has(.coilCut) {
+    grid-column: 1/-1;
+  }
+  .materialTable tr:has(.coilCut) {
+    grid-template-columns: 0.65fr 0.75fr 1.3fr 1.3fr;
+  }
+  .materialTable .coilCut {
+    margin: 2px 10px 0 0;
+  }
+  .reportSheet .loopSchedule td:last-child {
+    grid-column: span 3;
+  }
+  .drawingKey {
+    font-size: 11px;
+    gap: 8px 14px;
+  }
+  .sheetSum,
+  .reportNote {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .reportSheet p {
+    font-size: 11px;
+  }
+}
+@page {
+  size: landscape;
+  margin: 10mm;
+}
+@media print {
+  body:has(.report) #root,
+  .report .screenOnly,
+  .reportSection.skipPrint {
+    display: none !important;
+  }
+  .report,
+  .reportScroll,
+  .reportBody,
+  .reportSection:not(.skipPrint),
+  .sheetViewport {
+    display: block;
+    position: static;
+    overflow: visible;
+    max-height: none;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: white;
+  }
+  .report {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    font-size: 10pt;
+  }
+  .reportSheet {
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    break-before: page;
+  }
+  .reportSheet.drawingSheet {
+    break-inside: avoid;
+  }
+  .sheetTitle {
+    padding-bottom: 2mm;
+    margin-bottom: 2mm;
+    break-after: avoid;
+  }
+  .sheetTitle h2 {
+    font-size: 15pt;
+    margin: 2px 0 0;
+  }
+  .sheetTitle > div {
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 58%;
+  }
+  .sheetTitle h2,
+  .sheetLabel strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sheetDrawing,
+  .zoomDrawing .sheetDrawing {
+    width: 100%;
+    min-width: 0;
+    height: 147mm;
+    max-height: none;
+  }
+  .drawingKey {
+    padding-top: 2mm;
+    font-size: 9pt;
+    gap: 6mm;
+  }
+  .reportSheet p {
+    margin: 2mm 0 0;
+    font-size: 8pt;
+    break-inside: avoid;
+  }
+  .reportSheet h3 {
+    margin: 4mm 0 1mm;
+    font-size: 11pt;
+    break-after: avoid;
+  }
+  .reportSheet table {
+    font-size: 9pt;
+    margin-top: 2mm;
+  }
+  .reportSheet td,
+  .reportSheet th {
+    padding: 1.45mm;
+    line-height: 1.25;
+  }
+  .reportSheet th,
+  .reportSheet td small {
+    font-size: 8pt;
+  }
+  .reportSheet tr,
+  .reportWarnings li,
+  .sheetSum {
+    break-inside: avoid;
+  }
+  .reportSheet thead {
+    display: table-header-group;
+  }
+  .reportWarnings {
+    margin-top: 4mm;
+    font-size: 8pt;
+  }
+  .billStats {
+    margin-top: 3mm;
+  }
+  .billStats strong {
+    font-size: 13pt;
+  }
+  .sheetSum {
+    font-size: 9pt;
+  }
+}

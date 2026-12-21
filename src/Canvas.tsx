@@ -84,7 +84,8 @@ const scaleAt = (p: Point, c: Camera, factor: number, center = p) => {
   return { s, x: center.x - s * a.x, y: center.y - s * a.y }
 }
 function fitView(rooms: Room[], w: number, h: number, manifolds: Manifold[]) {
-  if (manifolds.length) rooms = [...rooms, ...manifolds.map((m) => ({ ...m, w: 0, h: 0, openings: [] }))]
+  if (manifolds.length)
+    rooms = [...rooms, ...manifolds.map((m) => ({ ...m, w: 0, h: 0, openings: [] }))]
 
   const b = rooms.length ? bounds(rooms) : { x: 0, y: 0, w: 360, h: 240 }
   const mobile = w < 650
@@ -203,6 +204,7 @@ function ShapeLabel({
   )
 }
 function PlanDrawing({
+  sheet,
   routes,
   focus,
   labels,
@@ -218,6 +220,7 @@ function PlanDrawing({
   interactive = true,
 }: {
   routes?: Route[]
+  sheet?: string
   focus?: string
   labels?: Map<string, string>
   rooms: Room[]
@@ -235,11 +238,12 @@ function PlanDrawing({
     stroke = clamp(4.5 * s, 4, 10)
   const boxes = rooms.map((r) => ({ r, ...project(r, c), w: r.w * s, h: r.h * s }))
   const floors = boxes.filter((b) => !b.r.kind)
+  const dimensions = sheet && focus ? boxes.filter((b) => b.r.kind === 'group') : floors
   const zones = boxes
     .filter((b) => b.r.kind)
     .sort((a, b) => Number(a.r.kind === 'keepout') - Number(b.r.kind === 'keepout'))
   const blocked = zones.map((b) => b.r).filter((r) => r.kind === 'keepout')
-  const hatch = printing ? 'print-stripes' : 'stripes'
+  const hatch = sheet ?? (printing ? 'print-stripes' : 'stripes')
   const net = heating ? coverage(rooms).usable : undefined
   return (
     <>
@@ -299,12 +303,14 @@ function PlanDrawing({
           />
         </g>
       ))}
-      {routes && <RouteLayer routes={routes} c={c} focus={focus} />}
+      {routes && <RouteLayer routes={routes} c={c} focus={focus} sheet={!!sheet} />}
       {(!heating || !zones.length) &&
         floors.map(({ r }) => <ShapeLabel key={r.id} r={r} c={c} units={units} obstacles={[]} />)}
       {heating &&
         zones
-          .filter(({ r }) => !routes?.some((route) => route.row.group.id === r.id && route.loops.length))
+          .filter(
+            ({ r }) => !routes?.some((route) => route.row.group.id === r.id && route.loops.length),
+          )
           .map(({ r }) => (
             <ShapeLabel
               key={r.id}
@@ -317,7 +323,7 @@ function PlanDrawing({
             />
           ))}
       {dims &&
-        floors.map(({ r, x, y, w, h }) => {
+        dimensions.map(({ r, x, y, w, h }) => {
           if (r.points) {
             const pts = vertices(r)
             return (
@@ -428,7 +434,7 @@ function PlanDrawing({
           const free = (side: Side) =>
             !rooms.some(
               (b) =>
-                !b.kind &&
+                b.kind === r.kind &&
                 !b.points &&
                 b !== r &&
                 (side === 'n' || side === 's'
@@ -559,6 +565,7 @@ function PlanDrawing({
 }
 
 function ManifoldLayer({
+  only,
   items,
   c,
   active,
@@ -566,6 +573,7 @@ function ManifoldLayer({
   down,
   printing = false,
 }: {
+  only?: string
   items: Manifold[]
   c: Camera
   active?: string
@@ -576,6 +584,7 @@ function ManifoldLayer({
   return (
     <>
       {items.map((m, i) => {
+        if (only && m.id !== only) return null
         const { x, y } = project(m, c)
         const bank = schedule.banks.get(m.id) ?? []
         const focus = active === m.id || bank.some((p) => p?.group.id === active)
@@ -647,6 +656,83 @@ function ManifoldLayer({
         )
       })}
     </>
+  )
+}
+
+// Report drawings use model coordinates and a separate view so the current
+// editor zoom, selected room and hidden layers cannot change the printout.
+export function SheetDrawing({
+  rooms,
+  manifolds,
+  schedule,
+  routes,
+  units,
+  detail,
+}: {
+  rooms: Room[]
+  manifolds: Manifold[]
+  schedule: Schedule
+  routes?: Route[]
+  units: Units
+  detail?: Manifold
+}) {
+  const groupRoutes = detail ? routes?.filter((r) => r.row.manifold?.id === detail.id) : undefined
+  const region = groupRoutes?.length ? groupRoutes.map((r) => r.row.group) : rooms
+  const b = bounds(region)
+  let x = b.x,
+    y = b.y,
+    maxX = x + b.w,
+    maxY = y + b.h
+  function extend(p: Point) {
+    x = Math.min(x, p.x)
+    y = Math.min(y, p.y)
+    maxX = Math.max(maxX, p.x)
+    maxY = Math.max(maxY, p.y)
+  }
+  if (detail) {
+    extend(detail)
+    groupRoutes?.forEach((r) => r.loops.forEach((l) => l.leads.forEach((path) => path.forEach(extend))))
+  } else manifolds.forEach(extend)
+  const shapes = detail
+    ? [
+        ...region,
+        ...rooms.filter((r) => {
+          const gap = r.clearance ?? 0
+          return (
+            r.kind === 'keepout' &&
+            r.x - gap < maxX &&
+            right(r) + gap > x &&
+            r.y - gap < maxY &&
+            bottom(r) + gap > y
+          )
+        }),
+      ]
+    : rooms
+  const s = Math.min(1060 / (maxX - x), 550 / (maxY - y))
+  const c = { s, x: 600 - ((x + maxX) * s) / 2, y: 340 - ((y + maxY) * s) / 2 }
+  return (
+    <svg
+      className="sheetDrawing"
+      viewBox="0 0 1200 680"
+      role="img"
+      aria-label={detail ? 'Detail for ' + detail.name : 'Dimensioned layout'}
+    >
+      <PlanDrawing
+        sheet={'sheet-hatch-' + (detail ? manifolds.indexOf(detail) + 1 : 0)}
+        printing
+        rooms={shapes}
+        heating={shapes.some((r) => r.kind)}
+        routes={routes}
+        focus={detail?.id}
+        c={c}
+        units={units}
+        dims
+        interactive={false}
+        onDown={() => {}}
+        edit={() => {}}
+      />
+      <ManifoldLayer items={manifolds} c={c} schedule={schedule} only={detail?.id} />
+    </svg>
   )
 }
 
