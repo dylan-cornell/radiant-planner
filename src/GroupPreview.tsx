@@ -1,3 +1,5 @@
+import type { Route } from './routes.ts'
+import { RouteLayer } from './RouteLayer.tsx'
 import { useMemo, useState } from 'react'
 import { Check, TriangleAlert } from 'lucide-react'
 import { area, bounds } from './model.ts'
@@ -5,8 +7,18 @@ import type { Plan, Room, Units } from './model.ts'
 import { color, vertices, labelPoint, clearancePaths } from './geometry.ts'
 import { suggestGroups } from './grouping.ts'
 
-function Diagram({ plan, added }: { plan: Plan; added: Room[] }) {
-  const b = bounds(plan.rooms)
+export function Diagram({
+  plan,
+  added,
+  routes,
+  focus,
+}: {
+  plan: Plan
+  added: Room[]
+  routes?: Route[]
+  focus?: string
+}) {
+  const b = routes?.find((r) => r.row.group.id === focus)?.row.group ?? bounds(plan.rooms)
   const zones = plan.zones ?? []
   const exclusions = zones.filter((g) => g.kind === 'keepout')
   const scale = Math.min(452 / b.w, 180 / b.h)
@@ -21,7 +33,7 @@ function Diagram({ plan, added }: { plan: Plan; added: Room[] }) {
       className="groupDiagram"
       viewBox="0 0 476 204"
       role="img"
-      aria-label="Proposed groups numbered on the floor plan"
+      aria-label={routes ? 'Preview of floor routes' : 'Proposed groups numbered on the floor plan'}
     >
       <defs>
         <pattern id="previewHatch" width="6" height="6" patternUnits="userSpaceOnUse">
@@ -35,7 +47,7 @@ function Diagram({ plan, added }: { plan: Plan; added: Room[] }) {
       {zones
         .filter((g) => g.kind === 'group')
         .map((g) => {
-          const isNew = added.includes(g)
+          const isNew = !!routes || added.includes(g)
           return (
             <polygon
               key={g.id}
@@ -43,7 +55,7 @@ function Diagram({ plan, added }: { plan: Plan; added: Room[] }) {
               strokeWidth="1.8"
               stroke={isNew ? color(g) : '#748295'}
               fill={isNew ? color(g) : '#748295'}
-              fillOpacity={isNew ? 0.24 : 0.14}
+              fillOpacity={routes?.length ? 0.05 : isNew ? 0.24 : 0.14}
               strokeDasharray={isNew ? undefined : '4 3'}
             />
           )
@@ -64,6 +76,9 @@ function Diagram({ plan, added }: { plan: Plan; added: Room[] }) {
           <polygon points={points(r)} fill="url(#previewHatch)" stroke="#c83b49" />
         </g>
       ))}
+      {routes && (
+        <RouteLayer routes={routes} c={{ x: x(0), y: y(0), s: scale }} focus={focus} numbered={false} />
+      )}
       {added.map((g, i) => {
         const p = labelPoint(g, exclusions)
         if (!p || Math.min(g.w, g.h) * scale < 19) return null

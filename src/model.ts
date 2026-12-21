@@ -17,7 +17,15 @@ export type Room = Point & {
   clearance?: number
   assignment?: Assignment
 }
-export type Plan = { name: string; rooms: Room[]; zones?: Room[]; manifolds?: Manifold[]; pex?: Pex }
+export type Pattern = 'spiral' | 'serpentine'
+export type Plan = {
+  routing?: Pattern
+  name: string
+  rooms: Room[]
+  zones?: Room[]
+  manifolds?: Manifold[]
+  pex?: Pex
+}
 export type Units = 'ft' | 'm'
 export const blank: Plan = { name: 'Untitled plan', rooms: [] }
 export const sample: Plan = {
@@ -171,6 +179,7 @@ export function readPlan(data: unknown): Plan {
   if (
     !p ||
     typeof p.name !== 'string' ||
+    (p.routing !== undefined && p.routing !== 'spiral' && p.routing !== 'serpentine') ||
     !Array.isArray(p.rooms) ||
     !(p.zones === undefined || Array.isArray(p.zones)) ||
     p.rooms.some((r) => !r || r.kind !== undefined) ||

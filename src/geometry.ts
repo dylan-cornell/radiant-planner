@@ -221,3 +221,14 @@ export function remainingOutlines(room: Room, existing: Room[]): Point[][] {
 export function splitOutlines(room: Room, axis: 'x' | 'y', value: number) {
   return divide([path(room)], axis, value).map(outlines)
 }
+
+// Keep hole rings from the difference. Insetting the complete region shrinks
+// exterior edges and expands the holes by the same centerline setback.
+export function routingArea(group: Room, blocked: Room[], setback: number) {
+  const region = clip([path(group)], blocked.flatMap(offset))
+  const engine = new C.ClipperOffset(2, 0.01 * scale),
+    result: C.Paths = []
+  engine.AddPaths(region, C.JoinType.jtRound, C.EndType.etClosedPolygon)
+  engine.Execute(result, -Math.ceil(setback * scale))
+  return outlines(result)
+}

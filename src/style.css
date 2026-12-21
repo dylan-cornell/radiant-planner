@@ -1375,3 +1375,210 @@ aside {
     font-size: 13px;
   }
 }
+.panelActions {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+  padding: 8px 0 4px;
+}
+.panelActions .autoGroups {
+  flex: 1;
+  margin: 0;
+  padding: 0 5px;
+  gap: 5px;
+  font-size: 12px;
+}
+.routeButton {
+  background: #12675e;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 5px;
+}
+.routeButton:hover:not(:disabled) {
+  background: #0c5048;
+}
+.routeButton span {
+  color: #863000;
+  background: #ffe3be;
+  border-radius: 50%;
+  width: 15px;
+  font-size: 12px;
+}
+.mobileActions .routeButton {
+  position: absolute;
+  right: 0;
+  bottom: 55px;
+  padding: 0 16px;
+  min-height: 42px;
+  box-shadow: 0 3px 12px #17233812;
+}
+.canvas:has(.trace) ~ .mobileActions .routeButton {
+  display: none;
+}
+.patterns {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.patterns button {
+  flex: 1;
+  border: 1px solid var(--line);
+  min-height: 48px;
+  font-weight: 600;
+}
+.patterns button svg {
+  color: #147c70;
+}
+.patterns button[aria-pressed='true'],
+.routeItem button[aria-pressed='true'] {
+  background: #e9f7f3;
+  color: #12675e;
+  border-color: #228578;
+}
+.routePreview .groupDiagram {
+  margin: 10px 0 0;
+}
+.routeLegend,
+.routeSummary,
+.runRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.routeLegend {
+  font-size: 12px;
+  color: #516172;
+}
+.routeLegend span:before {
+  content: '';
+  display: inline-block;
+  margin-right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e64d1d;
+}
+.routeLegend span + span:before {
+  background: #2465d0;
+}
+.routeLegend button {
+  margin-left: auto;
+  color: #12675e;
+  font-size: 12px;
+}
+.routeSummary {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.routeList {
+  max-height: 25dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.routeItem {
+  padding: 6px 8px;
+}
+.routeItem + .routeItem {
+  border-top: 1px solid var(--line);
+}
+.routeItem button {
+  width: 100%;
+  font-size: 13px;
+  justify-content: start;
+  padding: 0 5px;
+}
+.routeItem button strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.routeItem button small {
+  margin-left: auto;
+  color: #556978;
+}
+.routeItem p.issue {
+  font-size: 12px;
+  padding: 6px;
+  margin-bottom: 2px;
+}
+.runRow {
+  padding: 4px 6px;
+  font-size: 12px;
+  gap: 7px;
+}
+.runRow span:last-child {
+  margin-left: auto;
+}
+.runRow.over {
+  color: #ad212e;
+  font-weight: 600;
+}
+.runRow svg {
+  vertical-align: middle;
+}
+.runRow b {
+  border-radius: 50%;
+  width: 19px;
+  line-height: 19px;
+  font-size: 11px;
+  text-align: center;
+  color: white;
+}
+.routePreview .groupActions {
+  position: sticky;
+  bottom: -24px;
+  padding: 12px 0;
+  margin-bottom: -12px;
+}
+@media (max-width: 530px) {
+  .routePreview .groupActions {
+    bottom: -16px;
+  }
+  .routePreview .groupActions button {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .routePreview .groupActions .primary svg {
+    display: none;
+  }
+  .patterns button {
+    font-size: 13px;
+  }
+  .runRow {
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 355px) {
+  .panelActions .autoGroups svg {
+    display: none;
+  }
+  .mobileActions .routeButton {
+    padding: 0 10px;
+  }
+  .routePreview .groupActions button {
+    font-size: 12px;
+  }
+}
+.runHeading {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #566679;
+  margin: 0 2px 7px;
+}
+@media (max-width: 600px) {
+  .toast {
+    bottom: 166px;
+  }
+}
+@media (min-width: 851px) and (max-width: 1024px) {
+  .panelActions .autoGroups svg {
+    display: none;
+  }
+  .panelActions .routeButton {
+    padding: 0 6px;
+  }
+}

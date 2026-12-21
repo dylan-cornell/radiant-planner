@@ -1,10 +1,12 @@
 import { GroupPreview } from './GroupPreview.tsx'
-import { WandSparkles } from 'lucide-react'
+import { RoutePreview } from './RoutePreview.tsx'
+import { generateRoutes } from './routes.ts'
+import { WandSparkles, Route as RouteIcon } from 'lucide-react'
 import { schedule, withoutManifold, maxManifolds } from './piping.ts'
 import type { Manifold } from './piping.ts'
 import { PipingPanel } from './PipingPanel.tsx'
 import { color, coverage, footprint, perimeter, palette, typeName } from './geometry.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Flame,
@@ -139,7 +141,7 @@ function App() {
   const [plan, setPlan] = useState<Plan>(initial)
   const [before, past] = useState<Plan[]>([]),
     [after, future] = useState<Plan[]>([])
-  const [id, select] = useState(plan.rooms[0]?.id || '')
+  const [id, select] = useState(plan.routing ? '' : plan.rooms[0]?.id || '')
   const [tool, setTool] = useState<Tool>('select'),
     [units, setUnits] = useState<Units>(get('unit') === 'm' ? 'm' : 'ft')
   const [snap, setSnap] = useState(true),
@@ -168,7 +170,7 @@ function App() {
     return () => node.removeEventListener('touchend', show)
   }, [])
   const dialog = useRef<HTMLDialogElement>(null)
-  const [layer, setLayer] = useState<'rooms' | 'heating' | 'piping'>('rooms')
+  const [layer, setLayer] = useState<'rooms' | 'heating' | 'piping'>(plan.routing ? 'piping' : 'rooms')
   const heating = layer !== 'rooms',
     piping = layer === 'piping'
   const manifolds = plan.manifolds ?? []
@@ -185,8 +187,16 @@ function App() {
     plan.rooms.reduce((n, r) => n + footprint(r), 0),
     units,
   )
-  const stats = coverage(rooms)
-  const circuits = schedule(plan, stats.usable)
+  const stats = useMemo(() => coverage(allShapes(plan)), [plan])
+  const circuits = useMemo(() => schedule(plan, stats.usable), [plan, stats])
+  const routes = useMemo(
+    () => (plan.routing ? generateRoutes(circuits, plan.zones ?? [], plan.routing) : undefined),
+    [plan, circuits],
+  )
+  const routeAlert = routes?.some(
+    (r) => !r.loops.length || r.loops.some((l) => l.over) || r.loops.length !== r.row.count,
+  )
+
   function showPiping(nextId = '') {
     setLayer('piping')
     select(nextId)
@@ -250,8 +260,8 @@ function App() {
   }
   function load(p: Plan) {
     commit(p)
-    setLayer('rooms')
-    select(p.rooms[0]?.id || '')
+    setLayer(p.routing ? 'piping' : 'rooms')
+    select(p.routing ? '' : p.rooms[0]?.id || '')
     changeTool(p.rooms.length ? 'select' : 'draw')
     canvas.current?.fit(p.rooms, p.manifolds ?? [])
     setMenu('')
@@ -353,6 +363,20 @@ function App() {
     >
       <WandSparkles size={16} />
       Auto-generate groups
+    </button>
+  )
+  const routeButton = circuits.groups.length > 0 && (
+    <button
+      className="routeButton"
+      aria-haspopup="dialog"
+      title="Generate spiral or serpentine routes"
+      onClick={() => {
+        setMessage('')
+        setModal('Generate routes')
+      }}
+    >
+      <RouteIcon size={16} />
+      Routes{routeAlert && <span aria-label="Review routes">!</span>}
     </button>
   )
   function addRoom() {
@@ -529,6 +553,7 @@ function App() {
           ref={canvas}
           manifolds={manifolds}
           piping={piping}
+          routes={routes}
           active={id}
           schedule={circuits}
           place={(pos, m) => {
@@ -584,6 +609,7 @@ function App() {
             <ChevronUp />
           </button>
           {autoButton(true)}
+          {routeButton}
         </div>
         {open && <div className="shade" onClick={() => setOpen(false)} />}
         <aside ref={aside} className={open ? 'visible' : ''}>
@@ -608,13 +634,17 @@ function App() {
                 <X size={16} />
               </button>
             </div>
-            {autoButton()}
+            <div className="panelActions">
+              {autoButton()}
+              {routeButton}
+            </div>
           </div>
           {piping ? (
             <PipingPanel
               plan={plan}
               units={units}
               schedule={circuits}
+              routes={routes}
               id={id}
               pick={showPiping}
               add={() => changeTool('manifold')}
@@ -914,7 +944,9 @@ function App() {
         </div>
       )}
       <dialog
-        className={modal === 'Auto-generate groups' ? 'generateDialog' : ''}
+        className={
+          modal === 'Auto-generate groups' || modal === 'Generate routes' ? 'generateDialog' : ''
+        }
         aria-label={modal}
         ref={dialog}
         onCancel={() => setModal('')}
@@ -926,7 +958,21 @@ function App() {
             <X />
           </button>
         </div>
-        {modal === 'Auto-generate groups' ? (
+        {modal === 'Generate routes' ? (
+          <RoutePreview
+            plan={plan}
+            units={units}
+            schedule={circuits}
+            cancel={() => setModal('')}
+            apply={(routing) => {
+              commit({ ...plan, routing })
+              setModal('')
+              setOpen(false)
+              showPiping()
+              canvas.current?.fit(rooms)
+            }}
+          />
+        ) : modal === 'Auto-generate groups' ? (
           <GroupPreview
             plan={plan}
             units={units}
@@ -938,9 +984,7 @@ function App() {
               setLayer('heating')
               select(firstId)
               canvas.current?.fit(allShapes(next))
-              notify(
-                'Groups applied. Drag a boundary to edit, or use Undo to restore the previous layout.',
-              )
+              notify('Groups applied. Choose Routes for a pipe layout.')
             }}
           />
         ) : modal === 'Editor help' ? (
@@ -978,13 +1022,18 @@ function App() {
               enough free ports. Set individual loop ports to reserve them.
             </p>
             <p>
+              Choose <strong>Routes</strong> after creating a group. Pick a spiral or serpentine pattern,
+              then tap a group name to inspect its floor runs. Show on plan displays numbered runs in
+              Piping and in the SVG drawing. Editing your plan recalculates them.
+            </p>
+            <p>
               Use V for select, H for pan, R for room, M for measure and F to fit the plan. Esc exits the
               current tool.
             </p>
             <p>
               Your last plan is saved in this browser. Export a project file to keep a backup before
               switching projects. Use Piping to set project defaults, assign groups and review estimated
-              loop counts. Piping routes are not yet available.
+              loop counts.
             </p>
           </>
         ) : (

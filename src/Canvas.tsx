@@ -1,3 +1,5 @@
+import { RouteLayer } from './RouteLayer.tsx'
+import type { Route } from './routes.ts'
 import type { Manifold, Schedule } from './piping.ts'
 import {
   clearancePaths,
@@ -38,6 +40,7 @@ export type CanvasHandle = {
   cancel: () => void
 }
 type Props = {
+  routes?: Route[]
   piping: boolean
   manifolds: Manifold[]
   schedule: Schedule
@@ -200,6 +203,8 @@ function ShapeLabel({
   )
 }
 function PlanDrawing({
+  routes,
+  focus,
   labels,
   heating,
   printing = false,
@@ -212,6 +217,8 @@ function PlanDrawing({
   edit,
   interactive = true,
 }: {
+  routes?: Route[]
+  focus?: string
   labels?: Map<string, string>
   rooms: Room[]
   heating: boolean
@@ -283,7 +290,7 @@ function PlanDrawing({
             data-zone={r.name}
             points={coords(vertices(r), c)}
             fill={r.kind === 'keepout' ? 'url(#' + hatch + ')' : color(r)}
-            fillOpacity={r.kind === 'keepout' ? 1 : 0.18}
+            fillOpacity={r.kind === 'keepout' ? 1 : routes?.length ? 0.045 : 0.18}
             stroke={color(r)}
             strokeLinejoin="round"
             strokeWidth="2.5"
@@ -292,20 +299,23 @@ function PlanDrawing({
           />
         </g>
       ))}
+      {routes && <RouteLayer routes={routes} c={c} focus={focus} />}
       {(!heating || !zones.length) &&
         floors.map(({ r }) => <ShapeLabel key={r.id} r={r} c={c} units={units} obstacles={[]} />)}
       {heating &&
-        zones.map(({ r }) => (
-          <ShapeLabel
-            key={r.id}
-            r={r}
-            c={c}
-            units={units}
-            obstacles={r.kind === 'group' ? blocked : []}
-            circuit={labels?.get(r.id)}
-            net={net?.get(r.id)}
-          />
-        ))}
+        zones
+          .filter(({ r }) => !routes?.some((route) => route.row.group.id === r.id && route.loops.length))
+          .map(({ r }) => (
+            <ShapeLabel
+              key={r.id}
+              r={r}
+              c={c}
+              units={units}
+              obstacles={r.kind === 'group' ? blocked : []}
+              circuit={labels?.get(r.id)}
+              net={net?.get(r.id)}
+            />
+          ))}
       {dims &&
         floors.map(({ r, x, y, w, h }) => {
           if (r.points) {
@@ -641,6 +651,7 @@ function ManifoldLayer({
 }
 
 export function Canvas({
+  routes,
   piping,
   manifolds,
   schedule,
@@ -990,6 +1001,8 @@ export function Canvas({
         <g className={invalid ? 'invalid' : ''}>
           <PlanDrawing
             rooms={show}
+            routes={piping ? routes : undefined}
+            focus={active}
             labels={piping ? labels : undefined}
             heating={heating}
             sel={
@@ -1160,6 +1173,7 @@ export function Canvas({
           rooms={rooms}
           heating={rooms.some((r) => r.kind)}
           printing
+          routes={routes}
           labels={manifolds.length ? labels : undefined}
           c={svgView}
           units={units}
@@ -1168,9 +1182,11 @@ export function Canvas({
           edit={edit}
           interactive={false}
         />
-        {manifolds.length > 0 && (
+        {(manifolds.length > 0 || !!routes?.length) && (
           <text x="700" y="974" fontSize="15" textAnchor="middle" fill="#47576a">
-            Estimated loops only · Verify actual routes, lengths and available ports before installation.
+            {routes?.length
+              ? 'Floor runs only · Manifold connections omitted · Review gaps, red runs and bend limits before installation.'
+              : 'Estimated loops only · Verify actual routes, lengths and available ports before installation.'}
           </text>
         )}
         <ManifoldLayer items={manifolds} c={svgView} schedule={schedule} printing />

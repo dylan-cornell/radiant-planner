@@ -4,7 +4,18 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.3.2 · Editable automatic heating groups** — Start with the three-room sample, open an existing v0.1 or v0.2 file, or create a blank plan from the plan-name menu. This release estimates tubing and reserves ports. Route generation is scheduled for v0.4.
+**v0.4.0 · Spiral and serpentine floor routes** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Generating floor routes
+
+1. Choose **Auto-generate groups** and apply the preview, or draw your own groups. Place manifolds and set PEX spacing, length limits and per-end allowances in **Piping**. You can also preview floor runs before placing manifolds.
+2. Select **Routes** above the bottom room bar on mobile or beside Auto-generate groups on desktop. Switch between **Spiral** and **Serpentine**. Tap a group name to zoom in. Orange marks the supply end and blue marks the return.
+3. Review each numbered run, manifold, port and total against the length limit. Red runs exceed that limit. Split the group or change the manifold location and check again. Review any gaps, unassigned ports or disconnected runs.
+4. **Show on plan** puts the routes in the Piping view and SVG export. Tap a group or manifold in Piping to highlight its runs. Switching to Heating lets you edit boundaries. The project saves the pattern and recalculates routes after edits. **Routes → Clear routes** leaves the groups and PEX settings intact.
+
+Rectangular groups are divided into strips using the estimated loop count. Spiral interleaves inward and outward passes with both ends on the same side. Serpentine alternates parallel passes. The planner centers whole passes at the requested spacing, so edge gaps vary. Irregular groups and groups affected by keep-outs use clipped serpentine passes. The planner insets the usable area by half the spacing and leaves separate runs where it cannot join passes. Narrow sections may be missed. Port reservations still follow the preliminary estimate, so review mismatches before proceeding.
+
+**Length and safety** — Floor lengths measure the drawn centerline, including circular turns. Each loop total adds the two straight-line distances from its endpoints to the assigned manifold and both per-end allowances. Unassigned runs omit travel. The app does not yet draw manifold connections, balance loops, or validate bend radii, wall penetrations, heat output or hydraulics. Verify the design and manufacturer limits before installation.
 
 ## Generating editable groups
 
@@ -23,9 +34,9 @@ Choose **Auto-generate groups** beside the bottom room bar on phones and tablets
 
 Manual assignments take priority. Auto processes groups in descending order of estimated floor tubing and selects the closest manifold that can serve the whole group. Removing a manifold leaves its manually assigned groups unassigned. Auto groups recalculate when the layout changes.
 
-### Reading the estimates
+### Reading the preliminary estimates
 
-Floor tubing equals net group area divided by spacing in consistent units. Each loop reserves twice the straight-line distance from the manifold to a representative group point plus twice the extra per-end allowance. Divide the floor tubing by the remaining length per loop and round up to estimate the number of ports. Unassigned groups omit travel. Actual bends, detours, physical connections and pressure losses require separate verification. The estimate does not certify that an installable route exists.
+Before routing, floor tubing equals net group area divided by spacing in consistent units. Each loop reserves twice the straight-line distance from the manifold to a representative group point plus twice the extra per-end allowance. Divide the floor tubing by the remaining length per loop and round up to estimate the number of ports. Unassigned groups omit travel. Actual bends, detours, physical connections and pressure losses require separate verification. The estimate does not certify that an installable route exists.
 
 ## Designing a heating area
 

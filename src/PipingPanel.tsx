@@ -1,3 +1,4 @@
+import type { Route } from './routes.ts'
 import { useEffect, useRef } from 'react'
 import {
   ArrowRightLeft,
@@ -16,6 +17,7 @@ import type { Plan, Room, Units } from './model.ts'
 type PanelProps = {
   plan: Plan
   units: Units
+  routes?: Route[]
   schedule: Schedule
   id: string
   pick: (id: string) => void
@@ -114,7 +116,11 @@ function PexFields({
 }
 function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
   const { plan, units, id, pick, assign, notify, schedule } = props
-  const { group, pex, manifold, count, total, warning, ports } = row
+  const { group, pex, manifold, ports } = row
+  const route = props.routes?.find((r) => r.row === row)
+  const warning = route ? route.issues.join(' ') : row.warning
+  const count = route?.loops.length ?? row.count
+  const total = route ? route.loops.reduce((n, l) => n + l.total, 0) : row.total
   const ms = plan.manifolds ?? []
   const selected = group.id === id
   const a = group.assignment ?? {}
@@ -137,8 +143,12 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
           {group.name}
           <small>
             {index === -1 ? 'Unassigned' : 'M' + (index + 1)} · {count || '–'}{' '}
-            {count === 1 ? 'loop' : 'loops'} · {total === null ? 'Over limit' : pipeLength(total, units)}{' '}
-            est.
+            {count === 1 ? 'loop' : 'loops'} ·{' '}
+            {route && !count
+              ? 'No route'
+              : total === null
+                ? 'Over limit'
+                : pipeLength(total, units) + ' est.'}
           </small>
         </span>
         {warning && <TriangleAlert className="warning" size={16} />}
@@ -168,7 +178,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
             </select>
           </label>
           {warning && <p className="issue">{warning}</p>}
-          {manifold && bank && count > 0 && (
+          {manifold && bank && row.count > 0 && (
             <details className="pins">
               <summary>
                 Loop ports{' '}
@@ -210,7 +220,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
                   </label>
                 )
               })}
-              {count > maxPorts && <p className="issue">Split this group to fit the manifold.</p>}
+              {row.count > maxPorts && <p className="issue">Split this group to fit the manifold.</p>}
               {a.pins?.some(Boolean) && (
                 <button className="add" onClick={() => assign(group, { ...a, pins: undefined })}>
                   Clear pinned ports
@@ -235,18 +245,41 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
             />
           )}
           <div className="estimate">
-            <span>
-              Floor tubing<strong>{pipeLength(row.floor, units)}</strong>
-            </span>
-            {count > 0 && total !== null && (
+            {route ? (
               <>
                 <span>
-                  {manifold ? 'Connections per loop' : 'Extra per loop'}
-                  <strong>{pipeLength(row.leads, units)}</strong>
+                  On floor
+                  <strong>
+                    {pipeLength(
+                      route.loops.reduce((n, l) => n + l.floor, 0),
+                      units,
+                    )}
+                  </strong>
                 </span>
+                {route.loops.map((l, i) => (
+                  <span key={i} className={l.over ? 'warning' : ''}>
+                    Run {i + 1}
+                    {l.port ? ' · Port ' + l.port : ''}
+                    <strong>{pipeLength(l.total, units)} est.</strong>
+                  </span>
+                ))}
+              </>
+            ) : (
+              <>
                 <span>
-                  Average loop<strong>{pipeLength(total / count, units)}</strong>
+                  Floor tubing<strong>{pipeLength(row.floor, units)}</strong>
                 </span>
+                {count > 0 && total !== null && (
+                  <>
+                    <span>
+                      {manifold ? 'Connections per loop' : 'Extra per loop'}
+                      <strong>{pipeLength(row.leads, units)}</strong>
+                    </span>
+                    <span>
+                      Average loop<strong>{pipeLength(total / count, units)}</strong>
+                    </span>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -272,8 +305,10 @@ export function PipingPanel(props: PanelProps) {
   const m = ms.find((m) => m.id === id)
   const bank = m && banks.get(m.id)
   const pex = plan.pex ?? defaults
-  const incomplete = groups.filter((g) => g.warning)
-  const total = groups.reduce((n, r) => n + (r.total ?? 0), 0)
+  const incomplete = props.routes?.filter((r) => r.issues.length) ?? groups.filter((g) => g.warning)
+  const total =
+    props.routes?.flatMap((r) => r.loops).reduce((n, l) => n + l.total, 0) ??
+    groups.reduce((n, r) => n + (r.total ?? 0), 0)
   return (
     <div className="pipingPanel">
       <section>
@@ -394,8 +429,9 @@ export function PipingPanel(props: PanelProps) {
               </div>
             )}
             <p>
-              Estimates use net group area and straight-line connections to a point inside each group.
-              Unassigned estimates omit travel. Bends and detours are not included.
+              {props.routes
+                ? 'Totals use drawn floor runs, extra per end and direct distances to assigned manifolds. Open Routes to review the loop limits.'
+                : 'Estimates use net group area and straight-line connections to a point inside each group. Unassigned estimates omit travel. Bends and detours are not included.'}
             </p>
           </>
         )}

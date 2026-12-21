@@ -1,0 +1,81 @@
+import { color } from './geometry.ts'
+import type { Route } from './routes.ts'
+import type { Point } from './model.ts'
+
+export function RouteLayer({
+  routes,
+  c,
+  focus,
+  numbered = true,
+}: {
+  routes: Route[]
+  c: Point & { s: number }
+  focus?: string
+  numbered?: boolean
+}) {
+  let index = 0
+  const highlight =
+    !!focus && routes.some((r) => r.row.group.id === focus || r.row.manifold?.id === focus)
+  return (
+    <g pointerEvents="none">
+      {routes.map(({ row, loops }) => {
+        const { group, pex } = row
+        const dim = highlight && group.id !== focus && row.manifold?.id !== focus
+        const pitch = pex.spacing * c.s
+        const stroke = Math.min(pitch * 0.45, Math.max(1.15, Math.min(4, pitch * 0.19)))
+        const radius = Math.min(pitch * 0.34, 4)
+        return (
+          <g key={group.id} opacity={dim ? 0.23 : 1}>
+            {loops.map((l, i) => {
+              const n = ++index
+              const ink = l.over ? '#bd2936' : color(group)
+              const x = c.x + c.s * l.start.x + l.direction.x * 14,
+                y = c.y + c.s * l.start.y + l.direction.y * 14
+              return (
+                <g key={i} data-loop={n}>
+                  <title>
+                    {group.name} · Loop {i + 1}
+                    {l.over ? ' · Over limit' : ''}
+                  </title>
+                  <path
+                    d={l.d}
+                    transform={`translate(${c.x} ${c.y}) scale(${c.s})`}
+                    stroke={ink}
+                    strokeWidth={stroke / c.s}
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  {[l.start, l.end].map((p, j) => (
+                    <circle
+                      key={j}
+                      cx={c.x + c.s * p.x}
+                      cy={c.y + c.s * p.y}
+                      r={radius}
+                      fill={j ? '#2465d0' : '#e64d1d'}
+                      stroke="white"
+                      strokeWidth={radius * 0.36}
+                    />
+                  ))}
+                  {numbered && pitch > 4 && (
+                    <g transform={`translate(${x} ${y})`}>
+                      <circle r="9" fill={ink} stroke="white" strokeWidth="1.6" />
+                      <text
+                        textAnchor="middle"
+                        y="3.5"
+                        fontWeight="650"
+                        fontSize={n > 99 ? 8 : 10}
+                        fill="white"
+                      >
+                        {n}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              )
+            })}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
