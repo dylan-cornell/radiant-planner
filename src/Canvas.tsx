@@ -603,7 +603,7 @@ function ManifoldLayer({
         if (only && m.id !== only) return null
         const { x, y } = project(m, c)
         const bank = schedule.banks.get(m.id) ?? []
-        const focus = active === m.id || bank.some((p) => p?.group.id === active)
+        const focus = !!active && (active === m.id || bank.some((p) => p?.group.id === active))
         const size = Math.max(34, Math.min(m.ports * 7 + 8, 86))
         const caption = printing
           ? 'M' + (i + 1) + ' · ' + m.name + ' · ' + bank.filter(Boolean).length + '/' + m.ports

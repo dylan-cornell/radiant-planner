@@ -64,11 +64,32 @@ export function RouteLayer({
                   : row.colorLoops
                     ? palette[(n - 1) % palette.length]
                     : color(group)
-              const offset = sheet
-                ? (Math.hypot(l.points[1].x - l.start.x, l.points[1].y - l.start.y) * c.s) / 2
-                : 14
-              const x = c.x + c.s * l.start.x + l.direction.x * offset,
-                y = c.y + c.s * l.start.y + l.direction.y * offset
+              // A partial row can start with a very short jog behind the manifold.
+              // Center sheet labels on a long pass, preferring the middle of the run.
+              let x = c.x + c.s * l.start.x + l.direction.x * 14
+              let y = c.y + c.s * l.start.y + l.direction.y * 14
+              const m = row.manifold
+              const nearMarker = (px: number, py: number) =>
+                m && Math.abs(px - c.x - m.x * c.s) < 60 && Math.abs(py - c.y - m.y * c.s) < 56
+              if (sheet || nearMarker(x, y)) {
+                let best = -Infinity
+                for (let j = 1; j < l.points.length; j++) {
+                  const a = l.points[j - 1],
+                    b = l.points[j]
+                  const px = c.x + (c.s * (a.x + b.x)) / 2,
+                    py = c.y + (c.s * (a.y + b.y)) / 2
+                  const span = Math.hypot(a.x - b.x, a.y - b.y) * c.s
+                  const score =
+                    Math.min(span, 120) -
+                    Math.abs(j / l.points.length - 0.5) * 20 -
+                    (nearMarker(px, py) ? 150 : 0)
+                  if (score > best) {
+                    best = score
+                    x = px
+                    y = py
+                  }
+                }
+              }
               return (
                 <g key={i} data-loop={n}>
                   {!leadsOnly && (
