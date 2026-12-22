@@ -1,0 +1,602 @@
+.export .menu {
+  max-height: calc(100dvh - 85px);
+  overflow: auto;
+}
+.setLink {
+  border: 1px solid #b5dbd1;
+  color: #12675e;
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 12px;
+  font-weight: 650;
+  background: #e9f6f2;
+}
+.setLink span {
+  font-size: 12px;
+  font-weight: 500;
+}
+.drawingSet {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  background: #eff3f7;
+  z-index: 110;
+  --dsGreen: #106b60;
+  font-variant-numeric: tabular-nums;
+}
+.dsBar,
+.dsBar label,
+.dsChoose,
+.dsKind,
+.dsItem,
+.dsNav,
+.dsWarning,
+.dsTitle,
+.dsFoot,
+.dsSub,
+.dsKey,
+.dsKey span {
+  display: flex;
+  align-items: center;
+}
+.dsBar,
+.dsNav {
+  background: white;
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+}
+.dsBar {
+  padding: max(10px, env(safe-area-inset-top)) 17px 10px;
+}
+.dsBar > div {
+  flex: 1;
+  min-width: 0;
+}
+.dsBar > div strong {
+  font-size: 17px;
+}
+.dsBar > div span,
+.dsItem button span,
+.dsTitle :is(small, h2, span) {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+}
+.dsBar > div span,
+.dsHint {
+  font-size: 12px;
+  color: #57687d;
+}
+.dsBar label {
+  gap: 8px;
+}
+.dsBar input {
+  width: 118px;
+  margin: 0;
+}
+.dsBar input:focus {
+  outline: 2px solid var(--dsGreen);
+}
+.dsWorkspace {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  position: relative;
+}
+.dsList {
+  width: 280px;
+  background: white;
+  border-right: 1px solid var(--line);
+  padding: 0 10px 36px;
+  overflow: auto;
+}
+.dsChoose {
+  padding: 7px 6px;
+  position: sticky;
+  top: 0;
+  background: white;
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+}
+.dsChoose strong {
+  flex: 1;
+}
+.dsChoose button {
+  color: var(--dsGreen);
+  font-size: 13px;
+}
+.dsKind {
+  gap: 10px;
+  font-weight: 650;
+  padding: 12px 6px 7px;
+  color: #516278;
+}
+.dsKind span {
+  margin-left: auto;
+  font-weight: 500;
+}
+.dsList input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--dsGreen);
+  margin: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none;
+}
+.dsItem {
+  gap: 7px;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.dsItem.viewing {
+  background: #def2ed;
+  color: #0c6155;
+}
+.dsItem button {
+  padding: 0 4px;
+  justify-content: start;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+}
+.dsItem b {
+  background: transparent;
+  font-weight: 750;
+  color: #263f55;
+  min-width: 26px;
+  text-align: left;
+}
+.dsViewer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.dsNav {
+  padding: 7px 14px;
+  justify-content: center;
+  gap: 6px;
+}
+.dsNav span {
+  font-size: 13px;
+  min-width: 110px;
+  text-align: center;
+  font-weight: 590;
+}
+.dsNav button {
+  border: 1px solid #dfe4eb;
+}
+.dsToggle {
+  display: none;
+}
+.dsWarning {
+  gap: 6px;
+  color: #86440d;
+  justify-content: center;
+  background: #fff1d7;
+  font-size: 13px;
+}
+.dsWarning button {
+  text-decoration: underline;
+}
+.dsScroll {
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+  overscroll-behavior: contain;
+}
+.dsHint {
+  max-width: 1050px;
+  margin: 16px auto;
+  line-height: 1.6;
+  text-align: center;
+}
+.dsFrame {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 1160px;
+  margin: auto;
+}
+.dsFrame.zoomed {
+  min-width: 1250px;
+}
+.dsPage {
+  background: white;
+  box-shadow: 0 3px 16px #14284216;
+  aspect-ratio: 1.5;
+  display: grid;
+  grid-template-rows: 5.8cqw 1fr 2.8cqw;
+  gap: 1.1cqw;
+  padding: 1.8cqw 2.2cqw 1cqw;
+  font-size: 1.12cqw;
+  line-height: 1.35;
+  color: #1e3042;
+  overflow-wrap: anywhere;
+}
+.dsPage b,
+.dsPage strong {
+  font-size: inherit;
+  color: inherit;
+  line-height: inherit;
+  font-weight: 680;
+  background: none;
+}
+.dsTitle {
+  gap: 1.35cqw;
+  border-bottom: 0.2cqw solid #24384a;
+  padding-bottom: 1cqw;
+}
+.dsTitle > strong {
+  display: grid;
+  place-content: center;
+  font-size: 1.8cqw;
+  min-width: 5.2cqw;
+  height: 4.4cqw;
+  padding: 0 0.5cqw;
+  color: white;
+  background: #19394a;
+  border-radius: 0.42cqw;
+}
+.dsTitle > div {
+  flex: 1;
+  min-width: 0;
+}
+.dsTitle > div:last-child {
+  flex: 0 0 36%;
+  text-align: right;
+}
+.dsTitle small {
+  font-size: 1.03cqw;
+  letter-spacing: 0.035cqw;
+  color: #196d62;
+  font-weight: 630;
+}
+.dsTitle h2 {
+  font-size: 2.05cqw;
+  letter-spacing: -0.04cqw;
+}
+.dsTitle span {
+  font-size: 1.24cqw;
+  margin-top: 0.3cqw;
+}
+.dsFoot {
+  justify-content: space-between;
+  gap: 2cqw;
+  border-top: 0.13cqw solid #a6b3be;
+  font-size: 1.02cqw;
+  color: #506175;
+}
+.dsFoot strong {
+  letter-spacing: 0.04cqw;
+  color: #20354b;
+}
+.dsPage .dsAlert {
+  color: #a24217;
+  font-weight: 710;
+}
+.dsContent {
+  min-height: 0;
+  min-width: 0;
+}
+.dsPage .sheetDrawing {
+  width: 100%;
+  height: 46cqw;
+  max-height: none;
+}
+.dsKey {
+  gap: 2.2cqw;
+}
+.dsKey span {
+  gap: 0.6cqw;
+}
+.dsKey .supplyKey:before,
+.dsKey .returnKey:before {
+  width: 2.6cqw;
+  border-top-width: 0.28cqw;
+}
+.dsSub,
+.dsLayout .dsKey {
+  background: #eff4f7;
+  padding: 0.75cqw 1cqw;
+  gap: 1cqw;
+  justify-content: space-between;
+  font-size: 1.14cqw;
+}
+.dsSub strong {
+  color: #115f57;
+}
+.dsNote {
+  font-size: 1.05cqw;
+  color: #455972;
+  line-height: 1.42;
+  margin-top: 0.85cqw;
+}
+.dsPage table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.8cqw;
+  font-size: 1.08cqw;
+}
+.dsPage :is(th, td) {
+  text-align: right;
+  padding: 0.42cqw 0.55cqw;
+  height: 2.63cqw;
+  border-bottom: 0.075cqw solid #d5dde5;
+}
+.dsPage :is(th, td):nth-child(-n + 3) {
+  text-align: left;
+}
+.dsPage th {
+  color: #fff;
+  background: #284458;
+  font-weight: 600;
+  font-size: 1.02cqw;
+}
+.dsPage tbody tr:nth-child(even) {
+  background: #f3f6f9;
+}
+.dsSchedule td {
+  height: 3.35cqw;
+}
+.dsSchedule td:nth-child(2),
+.dsManifolds td:nth-child(3) {
+  max-width: 15cqw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dsSchedule td:last-child {
+  max-width: 12cqw;
+}
+.dsBadge {
+  color: white;
+  display: inline-block;
+  min-width: 1.8cqw;
+  line-height: 1.8cqw;
+  border-radius: 2cqw;
+  font-size: 1.02cqw;
+  text-align: center;
+  padding: 0 0.26cqw;
+  font-weight: 700;
+}
+.dsHeaders {
+  display: block;
+  width: 100%;
+  height: 16cqw;
+  margin: 0.65cqw 0;
+}
+.dsManifolds td {
+  padding: 0.28cqw 0.6cqw;
+}
+.dsLoop {
+  display: grid;
+  grid-template-columns: 55% 43%;
+  gap: 2%;
+  margin-top: 0.8cqw;
+}
+.dsLoop .fieldDrawing {
+  width: 100%;
+  height: 32cqw;
+  max-height: none;
+  background: #f7f9fb;
+}
+.dsLocator {
+  display: grid;
+  grid-template-columns: 50% 1fr;
+  gap: 1.1cqw;
+  align-items: center;
+  border-top: 0.1cqw solid var(--line);
+  margin-top: 0.65cqw;
+  padding-top: 0.55cqw;
+  font-size: 1.08cqw;
+  line-height: 1.55;
+}
+.dsLocator .fieldDrawing {
+  height: 14.5cqw;
+}
+.dsLocator strong {
+  display: block;
+  color: #a8440d;
+}
+.dsLocator .dsKey {
+  display: block;
+  margin: 0.28cqw 0;
+}
+.dsLoop .dsPasses {
+  margin: 0;
+}
+.dsPage .dsPasses :is(td, th) {
+  text-align: right;
+  padding: 0 0.6cqw;
+  height: 1.43cqw;
+  line-height: 1.06;
+  font-size: 1.02cqw;
+}
+.dsPasses tr {
+  cursor: pointer;
+}
+.dsPasses button {
+  color: inherit;
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 700;
+}
+.dsPage .dsPasses tr.dsCurrent,
+.dsPasses tbody tr:hover {
+  background: #fce9d7;
+  color: #8f3d10;
+  font-weight: 670;
+}
+.dsReview ul {
+  padding: 0 2cqw;
+  margin: 0.6cqw 0;
+}
+.dsReview li {
+  padding: 0.6cqw 0;
+  border-bottom: 0.08cqw solid var(--line);
+  font-size: 1.18cqw;
+}
+@media screen and (max-width: 850px) {
+  .dsList {
+    display: none;
+    position: absolute;
+    inset: 51px 0 0;
+    z-index: 1;
+    width: 100%;
+  }
+  .dsList.shown {
+    display: block;
+  }
+  .dsToggle {
+    display: flex;
+  }
+  .dsItem button {
+    min-height: 42px;
+    font-size: 14px;
+  }
+  .dsList input {
+    width: 20px;
+    height: 20px;
+  }
+  .dsScroll {
+    padding: 12px;
+  }
+  .dsBar {
+    padding-inline: 6px;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .dsBar input {
+    font-size: 16px;
+  }
+  .dsBar > div strong {
+    font-size: 14px;
+  }
+  .dsNav {
+    padding: 7px 4px;
+    gap: 4px;
+  }
+  .dsNav button {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .dsNav span {
+    min-width: 88px;
+    font-size: 12px;
+  }
+  .dsBar .primary {
+    font-size: 13px;
+    padding: 0 9px;
+    gap: 4px;
+  }
+}
+@media screen and (max-width: 620px) {
+  .dsBar label {
+    order: 4;
+    width: 100%;
+    padding-inline: 10px;
+    justify-content: end;
+  }
+  .dsBar label input {
+    height: 32px;
+    width: 150px;
+  }
+  .dsBar > div strong {
+    font-size: 13px;
+  }
+  .setLink span {
+    display: none;
+  }
+  .dsFrame.zoomed {
+    min-width: 950px;
+  }
+}
+@media print {
+  body:has(.drawingSet) #root,
+  .dsBar,
+  .dsList,
+  .dsNav,
+  .dsWarning,
+  .dsHint {
+    display: none !important;
+  }
+  .drawingSet,
+  .dsWorkspace,
+  .dsViewer,
+  .dsScroll,
+  .dsFrame,
+  .dsFrame.zoomed {
+    display: block;
+    position: static;
+    overflow: visible;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: white;
+  }
+  .drawingSet {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .dsPage {
+    box-shadow: none;
+    break-inside: avoid;
+    padding-top: 1.1cqw;
+  }
+  .dsPage + .dsPage {
+    break-before: page;
+  }
+  .dsPage .dsPasses tbody tr:hover:not(.dsCurrent) {
+    color: inherit;
+    background: none;
+    font-weight: inherit;
+  }
+}
+.dsFeedMap {
+  width: 100%;
+  height: 34cqw;
+  display: block;
+  background: #f7f9fb;
+  margin-bottom: 0.6cqw;
+}
+.dsFeeds .dsPasses tr {
+  cursor: default;
+}
+.dsPage.dsFeeds .dsPasses .dsPortBreak td {
+  border-top: 0.15cqw solid #8c9dad;
+}
+.dsFeeds .dsPasses td:nth-child(2) {
+  font-weight: 700;
+}
+.dsPick {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+}
+.dsPick select {
+  font-size: 14px;
+  padding: 6px 10px;
+  color: #145f57;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+@media screen and (max-width: 850px) {
+  .dsPick select {
+    font-size: 16px;
+  }
+}
+@media print {
+  .dsPick {
+    display: none;
+  }
+}

@@ -10,7 +10,7 @@ import { snapshot, withLock, review } from './manual.ts'
 import type { RouteLock } from './manual.ts'
 import { Check, TriangleAlert, Lock, LockOpen, Pencil } from 'lucide-react'
 import { Diagram } from './GroupPreview.tsx'
-import { color, palette } from './geometry.ts'
+import { color, loopInk } from './geometry.ts'
 import { generateRoutes } from './routes.ts'
 import { coverage } from './geometry.ts'
 import { pipeLength, schedule as allocate } from './piping.ts'
@@ -295,11 +295,7 @@ export function RoutePreview({
                 <div key={i} className={'runRow' + (l.over || l.tight ? ' over' : '')}>
                   <b
                     style={{
-                      background: l.over
-                        ? '#bd2936'
-                        : row.colorLoops
-                          ? palette[index % palette.length]
-                          : color(g),
+                      background: l.over ? '#bd2936' : row.colorLoops ? loopInk(index + 1) : color(g),
                     }}
                   >
                     {++index}

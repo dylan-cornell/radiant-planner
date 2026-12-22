@@ -1,3 +1,4 @@
+import { InstallationDrawings } from './InstallationDrawings.tsx'
 import { HeatDesign } from './HeatDesign.tsx'
 import { drawing } from './dxf.ts'
 import { Library } from './Library.tsx'
@@ -297,16 +298,16 @@ function App({ start }: { start: Project }) {
       /* Preferences unavailable */
     }
   }, [units])
+  const fullScreen = [
+    'Print & materials',
+    'Installation mode',
+    'Heating design',
+    'Installation drawings',
+  ].includes(modal)
   useEffect(() => {
-    if (
-      modal &&
-      modal !== 'Print & materials' &&
-      modal !== 'Installation mode' &&
-      modal !== 'Heating design'
-    )
-      dialog.current?.showModal()
+    if (modal && !fullScreen) dialog.current?.showModal()
     else dialog.current?.close()
-  }, [modal])
+  }, [modal, fullScreen])
   function commit(next: Plan) {
     if (JSON.stringify(next) === JSON.stringify(plan)) return
     past([...before.slice(-79), plan])
@@ -519,9 +520,7 @@ function App({ start }: { start: Project }) {
   return (
     <div
       className="app"
-      inert={
-        modal === 'Print & materials' || modal === 'Installation mode' || modal === 'Heating design'
-      }
+      inert={fullScreen}
       onPointerDown={(e) => {
         if (!(e.target as Element).closest('.menuWrap')) setMenu('')
       }}
@@ -665,6 +664,16 @@ function App({ start }: { start: Project }) {
               >
                 <Printer />
                 Print &amp; materials
+              </button>
+              <button
+                disabled={!plan.rooms.length}
+                onClick={() => {
+                  setMenu('')
+                  setModal('Installation drawings')
+                }}
+              >
+                <Layers />
+                Installation drawings
               </button>
               <button onClick={openDesign} disabled={!plan.rooms.length}>
                 <Thermometer />
@@ -1113,6 +1122,16 @@ function App({ start }: { start: Project }) {
           {message}
         </div>
       )}
+      {modal === 'Installation drawings' && (
+        <InstallationDrawings
+          plan={plan}
+          units={units}
+          schedule={circuits}
+          routes={routes}
+          close={() => setModal('')}
+          openRoutes={() => setModal('Generate routes')}
+        />
+      )}
       {modal === 'Heating design' && (
         <HeatDesign
           plan={plan}
@@ -1138,6 +1157,7 @@ function App({ start }: { start: Project }) {
       )}
       {modal === 'Print & materials' && (
         <Report
+          drawings={() => setModal('Installation drawings')}
           plan={plan}
           units={units}
           schedule={circuits}
@@ -1227,6 +1247,11 @@ function App({ start }: { start: Project }) {
               <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a
               tapped polygon. Switch between Floor plan and Heating in the side panel to edit each
               layer. Keep-outs and extra clearance reduce available area. Group labels show net area.
+            </p>
+            <p>
+              <strong>Export → Installation drawings</strong> combines the layout, schedule, manifold
+              port pairs, feed dimensions and loop sheets in one print job. Use Sheets on a phone to
+              select pages. Choose a pass on a loop sheet to locate its wall offsets.
             </p>
             <p>
               <strong>Heat &amp; flow</strong> in the side panel or Export menu estimates room loads and

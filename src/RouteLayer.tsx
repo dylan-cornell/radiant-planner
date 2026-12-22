@@ -1,4 +1,4 @@
-import { color, palette } from './geometry.ts'
+import { color, loopInk } from './geometry.ts'
 import type { Route } from './routes.ts'
 import type { Point } from './model.ts'
 
@@ -58,11 +58,12 @@ export function RouteLayer({
               })()}
             {loops.map((l, i) => {
               const n = ++index
-              const ink =
-                l.over || l.tight
+              const ink = sheet
+                ? loopInk(n)
+                : l.over || l.tight
                   ? '#bd2936'
                   : row.colorLoops
-                    ? palette[(n - 1) % palette.length]
+                    ? loopInk(n)
                     : color(group)
               // A partial row can start with a very short jog behind the manifold.
               // Center sheet labels on a long pass, preferring the middle of the run.

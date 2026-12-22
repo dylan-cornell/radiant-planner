@@ -1,6 +1,6 @@
 import { BoilerLayer } from './BoilerLayer.tsx'
 import { useId } from 'react'
-import { clearancePaths, vertices } from './geometry.ts'
+import { clearancePaths, vertices, loopInk } from './geometry.ts'
 import type { Plan, Point, Units } from './model.ts'
 import type { Run, Job, Pass } from './installation.ts'
 import { passes } from './installation.ts'
@@ -16,17 +16,31 @@ type DrawingProps = {
   pick?: (index: number) => void
   view: 'plan' | 'loop' | 'numbered'
   phase?: number
+  locator?: boolean
+  ink?: string
 }
 const colors = ['#df4817', '#08796c', '#245bc8']
-const direction = (p: Pass) =>
+export const direction = (p: Pass) =>
   ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][
     (Math.round((Math.atan2(p.b.y - p.a.y, p.b.x - p.a.x) * 4) / Math.PI) + 8) % 8
   ]
 const angle = (a: Point, b: Point) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
-export function FieldDrawing({ plan, job, run, lines, active, pick, view, phase }: DrawingProps) {
+export function FieldDrawing({
+  plan,
+  job,
+  run,
+  lines,
+  active,
+  pick,
+  view,
+  phase,
+  locator,
+  ink,
+}: DrawingProps) {
   const id = useId()
   const { loop, bank } = run
+  const floorInk = ink ?? (run.blocked ? '#b23931' : colors[1])
   const numbered = view === 'numbered'
   const context = view === 'plan'
   const height = numbered ? 500 : 570
@@ -145,7 +159,7 @@ export function FieldDrawing({ plan, job, run, lines, active, pick, view, phase 
         d={loop.d}
         transform={transform}
         fill="none"
-        stroke={run.blocked ? '#b23931' : colors[1]}
+        stroke={floorInk}
         strokeWidth={stroke / s}
         opacity={phase === undefined || phase === 1 ? 1 : 0.38}
       />
@@ -192,7 +206,7 @@ export function FieldDrawing({ plan, job, run, lines, active, pick, view, phase 
             arrow(
               p.a,
               p.b,
-              active === p ? '#a7340a' : colors[1],
+              active === p ? '#a7340a' : floorInk,
               'floor',
               numbered && distance(badges[i], p.b) < distance(badges[i], p.a) ? 0.2 : 0.8,
             )}
@@ -228,13 +242,23 @@ export function FieldDrawing({ plan, job, run, lines, active, pick, view, phase 
             const ps = points([wall, active.mid])
             return (
               <g key={i}>
-                <polyline points={ps} stroke="#fff" strokeWidth="4" />
-                <polyline points={ps} stroke="#aa4608" strokeWidth="2" strokeDasharray="5 4" />
-                <circle transform={'translate(' + at(wall) + ')'} r="4" fill="#aa4608" stroke="white" />
+                <polyline points={ps} stroke="#fff" strokeWidth={locator ? 11 : 4} />
+                <polyline
+                  points={ps}
+                  stroke="#aa4608"
+                  strokeWidth={locator ? 6 : 2}
+                  strokeDasharray={locator ? '12 7' : '5 4'}
+                />
+                <circle
+                  transform={'translate(' + at(wall) + ')'}
+                  r={locator ? 10 : 4}
+                  fill="#aa4608"
+                  stroke="white"
+                />
               </g>
             )
           })}
-          <g transform={'translate(' + at(active.mid) + ')'}>
+          <g transform={'translate(' + at(active.mid) + (locator ? ') scale(1.9)' : ')')}>
             <circle r="15" fill="#c84911" stroke="white" strokeWidth="2" />
             <text fill="white" y="5" fontSize="14" fontWeight="700" textAnchor="middle">
               {active.number}
@@ -242,18 +266,19 @@ export function FieldDrawing({ plan, job, run, lines, active, pick, view, phase 
           </g>
         </g>
       )}
-      {[loop.start, loop.end].map((p, i) => (
-        <circle
-          key={i}
-          transform={'translate(' + at(p) + ')'}
-          r={Math.min(6, pitch * 0.39)}
-          fill={colors[i * 2]}
-          stroke="white"
-          strokeWidth="1.5"
-          pointerEvents="none"
-        />
-      ))}
-      {context && bank && (
+      {!locator &&
+        [loop.start, loop.end].map((p, i) => (
+          <circle
+            key={i}
+            transform={'translate(' + at(p) + ')'}
+            r={Math.min(6, pitch * 0.39)}
+            fill={colors[i * 2]}
+            stroke="white"
+            strokeWidth="1.5"
+            pointerEvents="none"
+          />
+        ))}
+      {context && bank && !locator && (
         <g transform={'translate(' + at(bank) + ')'}>
           <rect
             width="46"
@@ -317,9 +342,23 @@ export function LoopSheets({
             </div>
             <div className="paperGrid">
               <div>
-                <FieldDrawing plan={plan} job={job} run={run} lines={page} view="numbered" />
+                <FieldDrawing
+                  plan={plan}
+                  job={job}
+                  run={run}
+                  lines={page}
+                  ink={loopInk(run.number)}
+                  view="numbered"
+                />
                 <div className="paperOverview">
-                  <FieldDrawing plan={plan} job={job} run={run} lines={[]} view="plan" />
+                  <FieldDrawing
+                    plan={plan}
+                    job={job}
+                    run={run}
+                    lines={[]}
+                    ink={loopInk(run.number)}
+                    view="plan"
+                  />
                   <div>
                     <b>
                       {run.installed ? 'Installed ' + run.installed.date : '□ Installed'} · {run.status}

@@ -2,6 +2,10 @@ import C from 'clipper-lib'
 import type { Point, Room } from './model.ts'
 
 export const palette = ['#147c70', '#446ac5', '#9253bc', '#b7780c', '#0e81a8', '#aa4879']
+const loopColors = [...palette, '#54732b', '#414a91', '#ad5321', '#30778b', '#73456b', '#526175']
+export function loopInk(n: number) {
+  return loopColors[(n - 1) % loopColors.length]
+}
 export function color(r: Room) {
   return r.kind === 'group' ? palette[r.color ?? 0] : r.kind === 'keepout' ? '#c83b49' : '#253244'
 }

@@ -17,7 +17,7 @@ import {
 import { SheetDrawing } from './Canvas.tsx'
 import { allShapes, area, bounds, length } from './model.ts'
 import type { Plan, Units } from './model.ts'
-import { color } from './geometry.ts'
+import { loopInk } from './geometry.ts'
 import type { Route } from './routes.ts'
 import { pipeLength } from './piping.ts'
 import type { Schedule } from './piping.ts'
@@ -33,6 +33,7 @@ type Props = {
   schedule: Schedule
   routes?: Route[]
   close: () => void
+  drawings: () => void
   openRoutes: () => void
   download: (name: string, content: string, type: string) => void
 }
@@ -71,7 +72,7 @@ function LoopTable({ data }: { data: Takeoff }) {
           {runs.map((r) => (
             <tr key={r.number}>
               <td>
-                <span className="runBadge" style={{ background: color(r.group) }}>
+                <span className="runBadge" style={{ background: loopInk(r.number) }}>
                   {r.number}
                 </span>
               </td>
@@ -298,7 +299,16 @@ function Materials({ data, routed }: { data: Takeoff; routed: boolean }) {
   )
 }
 
-export function Report({ plan, units, schedule, routes, close, openRoutes, download }: Props) {
+export function Report({
+  plan,
+  units,
+  schedule,
+  routes,
+  close,
+  drawings: openDrawings,
+  openRoutes,
+  download,
+}: Props) {
   const wallSummary = setbackSummary(plan, units)
   const [tab, setTab] = useState(0)
   const [details, setDetails] = useState(false)
@@ -426,6 +436,9 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
       </div>
       <div className="reportScroll" ref={scroller}>
         <div className="reportBody">
+          <button className="setLink screenOnly" onClick={openDrawings}>
+            <Layers size={16} /> Installation drawings <span>Choose sheets for one PDF</span>
+          </button>
           {(!schedule.groups.length || draft) && (
             <div className="reportNote screenOnly">
               <span>

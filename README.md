@@ -4,7 +4,26 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.2.0 · Room heat loss, slab spacing, circuit flows and circulator sizing**
+**v1.3.0 · Professional installation drawings**
+
+## Printing an installation set
+
+1. Apply the routes with **Routes → Show on plan**. To include estimated flow targets, enter and save the project’s inputs in **Heat & flow**. Flow targets stay blank until a saved design has valid inputs and complete connections.
+2. Open **Export → Installation drawings** or use the shortcut in **Print & materials**. The preview uses your current plan, including locked loops, port assignments and display units. Drawing colors follow loop numbers even if the editor is set to group colors. Use the numbers to identify loops on monochrome prints and larger plans where colors repeat.
+3. On a phone, tap **Sheets**. Check the sheets to include, individually or by section. Tap a title to preview that sheet. **All** and **None** change the selection. The print button shows the page count. When the plan has warnings, review pages accompany every nonempty selection.
+4. Choose a loop sheet and select a pass in **Locate on plan**, on the drawing or in the table. The locator shows the selected pass and measurement lines. The PDF keeps that choice. Use the magnifier to enlarge the preview.
+5. Enter an optional revision label, then choose **Print / PDF** and use landscape Letter or A4. Save as PDF from your device’s print dialog. Revision, pass highlights and sheet selection apply to this print session. Keep an editable project copy for future revisions.
+
+| Reference | Sheet contents |
+| --- | --- |
+| P | Dimensioned layout, numbered floor runs, supply and return leads, keep-outs and boiler lines |
+| S | Loop schedule with manifold and port, tubing size and spacing, lead lengths, end allowances, total length and available flow targets |
+| M | Supply and return port pairs for each manifold. Spare, reserved and disconnected ports are identified. Up to 10 pairs per sheet |
+| F | Manifold center and both lead paths. X increases right from the leftmost edge of the whole slab. Y increases down from the topmost edge. Each coordinate is absolute. Start both lists at the manifold and follow the numbered points to the marked floor connection. This reverses the return path’s flow order |
+| L | Individual loops, flow arrows and up to 30 straight passes per sheet. Measure to each pass midpoint from the first exterior slab edge directly to its left and above. These local wall offsets can differ from the whole-plan coordinates on F sheets |
+| R | Routing, connection and saved heating design warnings to review before installation |
+
+References stay fixed across partial exports of the same layout. For example, **L3.2** is the second page of loop 3. Footer page numbers count only the sheets being printed. All connection diagrams use schematic manifold centers. Verify physical header dimensions, port orientation, clearances, bend radii, local requirements and the heating design before cutting or installing tubing. Use the labeled dimensions instead of scaling the drawing.
 
 ## Heat & flow
 
@@ -222,20 +241,11 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 | 1.0 | Project library, offline use, individual locks, adjustable feed corridors, manifold position suggestions, loop colors and DXF |
 | 1.1 | Adjustable dividers, partial-row controls, pair balancing and routes behind islands |
 | 1.2 | Room heat loss, suggested spacing, flow and pressure estimates, balancing and circulator duty point |
-| **1.3 · Next** | **Professional installation drawings** — dimensioned piping layouts, color-coded loop sheets and manifold connection diagrams in one printable package |
-| 1.4 | Material takeoff and cost estimation |
+| 1.3 | Professional installation drawings — dimensioned piping layouts, color-coded loop sheets and manifold connection diagrams in one printable package |
+| **1.4 · Next** | Material takeoff and cost estimation |
 | 1.5 | Advanced routing optimization |
 | 1.6 | Thermal visualization |
 | 1.7 | Floor plan import, scale calibration and tracing for PDFs and images |
-
-### v1.3 · Professional installation drawings
-
-The next release will bring the existing **Print & materials** and **Installation mode** sheets together in one contractor drawing package.
-
-- Show pipe centerline dimensions from identifiable slab edges so installers can lay out runs without scaling the print.
-- Use consistent loop numbers and colors on the overview, individual loop sheets and schedule. Keep the numbers legible in black and white.
-- Diagram each manifold’s supply and return connections by port, with matching loop numbers, tubing lengths and available design flow targets.
-- Export the selected sheets together in one print or PDF job. Keep unresolved routing and connection warnings visible.
 
 ## Design priorities
 
