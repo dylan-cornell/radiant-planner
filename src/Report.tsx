@@ -1,3 +1,4 @@
+import { stockLength } from './installation.ts'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -40,7 +41,10 @@ function LoopTable({ data }: { data: Takeoff }) {
   const value = (n: number | null) => (n === null ? '—' : unitLength(n, units).toFixed(1))
   return (
     <>
-      <p>Lengths in {units}. Extra includes both ends. Loop numbers match the drawing.</p>
+      <p>
+        Lengths in {units}. Extra includes both ends. Loop numbers match the drawing. Coil assignments
+        are estimates.
+      </p>
       <table className="loopSchedule">
         <thead>
           <tr>
@@ -233,7 +237,7 @@ function Materials({ data, routed }: { data: Takeoff; routed: boolean }) {
           <h3>Coil plan</h3>
           <p>
             Each loop uses one continuous piece. Stock includes {reserve}% reserve per loop, rounded up
-            to 0.01 {units}. Keep the reserve off the installed loop.
+            to 0.01 {data.stockUnits}. Keep the reserve off the installed loop.
           </p>
           {data.oversized && (
             <p className="attention">
@@ -279,10 +283,15 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
   const [details, setDetails] = useState(false)
   const [only, setOnly] = useState(false)
   const [zoom, setZoom] = useState(false)
-  const [lengthText, setLength] = useState(units === 'ft' ? '1000' : '300')
-  const [reserveText, setReserve] = useState('0')
+  const stock = plan.installation?.stock
+  const savedLength = stock ? stockLength(stock, units) : undefined
+  const [lengthText, setLength] = useState(
+    savedLength !== undefined ? String(+savedLength.toFixed(6)) : units === 'ft' ? '1000' : '300',
+  )
+  const [reserveText, setReserve] = useState(String(stock?.reserve ?? 0))
   const coil = Number(lengthText.replace(',', '.')),
     reserve = Number(reserveText.replace(',', '.'))
+  const useStock = savedLength !== undefined && coil === +savedLength.toFixed(6)
   const invalid = !(coil > 0 && coil <= 100000 && reserveText.trim() && reserve >= 0 && reserve <= 100)
   const data = useMemo(
     () =>
@@ -291,8 +300,9 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
         schedule,
         routes,
         units,
-        invalid ? (units === 'ft' ? 1000 : 300) : coil,
+        invalid ? (units === 'ft' ? 1000 : 300) : useStock ? savedLength : coil,
         invalid ? 0 : reserve,
+        !invalid && stock && useStock ? stock.units : units,
       ),
     [plan, schedule, routes, units, invalid, coil, reserve],
   )
@@ -403,6 +413,12 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
                   : 'Create heating groups to estimate tubing and generate a loop schedule.'}
               </span>
               {canExport && <button onClick={openRoutes}>Open Routes</button>}
+            </div>
+          )}
+          {tab === 2 && routes && (
+            <div className="reportNote screenOnly">
+              These estimates are temporary. In Installation mode, set stock under Coils and record
+              actual use under Loops.
             </div>
           )}
           {invalid && (

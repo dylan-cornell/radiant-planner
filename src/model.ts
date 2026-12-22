@@ -1,3 +1,5 @@
+import { validLog } from './installation.ts'
+import type { Installation } from './installation.ts'
 import { validLock } from './manual.ts'
 import type { RouteLock } from './manual.ts'
 import { validPiping } from './piping.ts'
@@ -23,6 +25,7 @@ export type Room = Point & {
 export type Pattern = 'spiral' | 'serpentine'
 export type Optimization = { goal: 'balance' | 'coverage' | 'feeds'; tolerance: number }
 export type Plan = {
+  installation?: Installation
   optimization?: Optimization
   requireContact?: boolean
   routing?: Pattern
@@ -187,6 +190,7 @@ export function readPlan(data: unknown): Plan {
     typeof p.name !== 'string' ||
     (p.requireContact !== undefined && typeof p.requireContact !== 'boolean') ||
     (p.routing !== undefined && p.routing !== 'spiral' && p.routing !== 'serpentine') ||
+    (p.installation !== undefined && !validLog(p.installation)) ||
     (p.optimization !== undefined &&
       (!p.optimization ||
         !['balance', 'coverage', 'feeds'].includes(p.optimization.goal) ||

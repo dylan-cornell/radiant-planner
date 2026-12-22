@@ -4,7 +4,21 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.8.0 · Route optimization, layout comparison and spacing checks** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.9.0 · Installation mode, field sheets and pressure records** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Using installation mode
+
+1. Choose **Routes → Show on plan**, review warnings, then tap **Install** or **Export → Installation mode**. Older projects work without conversion. The guide opens at the first pending loop with a usable connection.
+2. In **Coils**, check the stock length and reserve, then tap **Apply**. These settings stay fixed while installation records exist. The units used to define the coil stay with the project, even if you change display units.
+3. Under **Loops**, choose a loop by manifold and port. Use **Supply**, **Floor** and **Return** to follow flow in order. Tap **Focus loop** for detail or enlarge and scroll the drawing. Tap a straight pass or use the arrows to step through the measurements.
+4. Measure to the centerline midpoint between bends. The two offsets run horizontally to the first slab edge on the left and vertically to the first slab edge above, using the drawing orientation. Shared walls between adjoining rooms and keep-outs are excluded as measurement references. The straight lengths exclude curves. Verify all dimensions, pipe spacing, bends and clearances on site.
+5. Check the chosen coil, enter the actual tubing used or leave it blank for the planned length, then tap **Mark installed**. The balance subtracts recorded usage only. Reserve counts toward pending allocations. If a coil is short, select another coil of the same size or **New coil** to start another full coil. Use **Undo** to correct an entry.
+6. In **Pressure tests**, select the whole system or a manifold. Record the pressures, units, duration, date, tester and assessment. The planner stores your assessment. Follow the manufacturer’s procedure and applicable local requirements to determine the test conditions and result.
+7. Choose **Loop sheet**, **All loops** or **Field log** and **Print / PDF** in landscape. Pass numbers link the drawing to the table. Longer loops continue after 32 passes. **Log CSV** downloads completion and pressure records.
+
+Changes to a loop’s path, connections or tubing settings can move its records to **Previous layouts**. Earlier cuts continue to count against the coil. Remove them only when correcting the balance. Pressure records are flagged when the corresponding connections change. Hiding routes temporarily removes the current loop matches. Show the same routes again to restore them.
+
+Records are saved locally in the current browser. Use **Export** to save a project file with your installation history before switching devices or clearing browser data. Store this file securely if it contains site or tester details.
 
 ## Comparing routes
 
@@ -22,7 +36,7 @@ The search runs locally in a browser worker. It compares spiral and serpentine p
 2. Choose **Export → Print & materials** on a phone, tablet or desktop. The same report is available in **Piping**. In **Drawing**, select **Add manifold detail sheets** to include a page for each connected manifold. The overview dimensions refer to rooms. Detail dimensions refer to heating groups. Use the dimension labels for measurements because the drawing scales to fit the page.
 3. **Loop schedule** matches the numbered loops to their group, manifold, port and coil. Each connected length includes the rounded floor path, supply and return paths and the configured allowance at each end. Locked loops use their saved geometry and spacing. Incomplete runs remain visible with a dash for the total. Groups without runs appear in the review list.
 4. **Materials** totals connected tubing by PEX size, counts two connection ends per loop and shows the assigned and free ports on each manifold. A connected run with a warning still counts toward the estimate. Check warnings before ordering. Verify fittings, fastening, insulation, controls, bends and hydraulic design separately.
-5. Set **Coil length** and **Reserve** to match your stock. Each report opens with 1,000 ft or 300 m coils and 0% reserve. The planner adds reserve to each stock allocation and rounds it up to the next 0.01 ft or m. This leaves the installed length and limit check unchanged. The planner packs the longest runs first by PEX size and tries balancing across fewer coils when possible. The result may use more coils than the theoretical minimum. A run too long for one coil is flagged and left out of the coil table. The planner never splits a loop across coils.
+5. Set **Coil length** and **Reserve** to match your stock. Reports start with the installation stock settings if saved, otherwise 1,000 ft or 300 m coils and 0% reserve. Report changes are temporary. Use installation mode for actual cuts and remaining balances. The planner adds reserve to each stock allocation and rounds it up to the next 0.01 ft or m. This leaves the installed length and limit check unchanged. The planner packs the longest runs first by PEX size and tries balancing across fewer coils when possible. The result may use more coils than the theoretical minimum. A run too long for one coil is flagged and left out of the coil table. The planner never splits a loop across coils.
 6. Use **Print / PDF** to print **All sheets** or the **Current tab**. Choose landscape and your browser’s PDF option to save a copy. **Loop schedule** and **Materials** each have a **CSV** download. Export the project file separately to keep an editable copy.
 
 ## Editing and locking tubing
@@ -129,7 +143,7 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 | 0.6 | Manual routing, locks and validation |
 | 0.7 | Material estimates and printable drawings |
 | 0.8 | Route comparison, spacing checks, group optimization and loop balancing |
-| 0.9 | Installation mode |
+| 0.9 | Installation guides, wall offsets, field sheets, coil tracking and pressure records |
 | 1.0 | Offline use, project management and cross-device testing |
 
 ## Design priorities

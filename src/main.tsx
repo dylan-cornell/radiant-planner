@@ -1,3 +1,4 @@
+import { Install } from './Install.tsx'
 import { Report } from './Report.tsx'
 import { GroupPreview } from './GroupPreview.tsx'
 import { RoutePreview } from './RoutePreview.tsx'
@@ -10,6 +11,7 @@ import { color, coverage, footprint, perimeter, palette, typeName } from './geom
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  ClipboardCheck,
   Flame,
   SlidersVertical,
   Ban,
@@ -252,7 +254,8 @@ function App() {
     }
   }, [plan, units])
   useEffect(() => {
-    if (modal && modal !== 'Print & materials') dialog.current?.showModal()
+    if (modal && modal !== 'Print & materials' && modal !== 'Installation mode')
+      dialog.current?.showModal()
     else dialog.current?.close()
   }, [modal])
   function commit(next: Plan) {
@@ -374,6 +377,16 @@ function App() {
       Auto-generate groups
     </button>
   )
+  function install() {
+    setMenu('')
+    setModal('Installation mode')
+  }
+  const installButton = routes?.some((r) => r.loops.length) ? (
+    <button className="installButton" onClick={install}>
+      <ClipboardCheck size={16} />
+      Install
+    </button>
+  ) : null
   const routeButton = circuits.groups.length > 0 && (
     <button
       className="routeButton"
@@ -440,7 +453,7 @@ function App() {
   return (
     <div
       className="app"
-      inert={modal === 'Print & materials'}
+      inert={modal === 'Print & materials' || modal === 'Installation mode'}
       onPointerDown={(e) => {
         if (!(e.target as Element).closest('.menuWrap')) setMenu('')
       }}
@@ -564,6 +577,10 @@ function App() {
                 <Printer />
                 Print &amp; materials
               </button>
+              <button onClick={install} disabled={!circuits.groups.length && !plan.installation}>
+                <ClipboardCheck />
+                Installation mode
+              </button>
             </div>
           )}
         </div>
@@ -630,6 +647,7 @@ function App() {
           </button>
           {autoButton(true)}
           {routeButton}
+          {installButton}
         </div>
         {open && <div className="shade" onClick={() => setOpen(false)} />}
         <aside ref={aside} className={open ? 'visible' : ''}>
@@ -658,6 +676,7 @@ function App() {
               {autoButton()}
               {routeButton}
             </div>
+            {installButton}
           </div>
           {piping ? (
             <PipingPanel
@@ -972,6 +991,19 @@ function App() {
           {message}
         </div>
       )}
+      {modal === 'Installation mode' && (
+        <Install
+          plan={plan}
+          units={units}
+          schedule={circuits}
+          routes={routes}
+          save={commit}
+          saved={saved}
+          close={() => setModal('')}
+          openRoutes={() => setModal('Generate routes')}
+          download={saveFile}
+        />
+      )}
       {modal === 'Print & materials' && (
         <Report
           plan={plan}
@@ -1080,6 +1112,11 @@ function App() {
               to print all sheets or just the current tab.
             </p>
             <p>
+              After showing routes, choose <strong>Install</strong> for loop measurements, flow arrows,
+              coil balances, pressure records and printable loop sheets. Export the project file to back
+              up records.
+            </p>
+            <p>
               Use V for select, H for pan, R for room, M for measure and F to fit the plan. Esc exits
               the current tool.
             </p>
@@ -1090,7 +1127,7 @@ function App() {
             </p>
           </>
         ) : (
-          modal && (
+          (modal === 'New plan' || modal === 'Rename plan') && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()

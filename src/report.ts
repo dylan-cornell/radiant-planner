@@ -73,6 +73,7 @@ export function takeoff(
   units: Units,
   coilLength: number,
   reserve: number,
+  stockUnits: Units = units,
 ) {
   if (
     !Number.isFinite(coilLength) ||
@@ -171,7 +172,12 @@ export function takeoff(
   const assignments = new Map<number, string>()
   let coilNumber = 0
   const materials = [...stock.values()].map((item) => {
-    const { coils, oversize, required } = pack(item.cuts, capacity, reserve, inchesPerUnit / 100)
+    const { coils, oversize, required } = pack(
+      item.cuts,
+      capacity,
+      reserve,
+      0.01 / unitLength(1, stockUnits),
+    )
     const reels = coils.map((c) => {
       const ref = 'C' + ++coilNumber
       for (const cut of c.cuts) assignments.set(cut.number, ref)
@@ -200,6 +206,7 @@ export function takeoff(
     connected,
     total,
     coilLength,
+    stockUnits,
     reserve,
     coilCount: coilNumber,
     incomplete: !!routes && (connected !== runs.length || routes.some((r) => !r.loops.length)),
@@ -210,7 +217,7 @@ export function takeoff(
 export type Takeoff = ReturnType<typeof takeoff>
 
 type Cell = string | number | null | undefined
-function csv(rows: Cell[][]) {
+export function csv(rows: Cell[][]) {
   // Quote fields, escape embedded quotes, and keep project-supplied text
   // from being interpreted as formulas when opening a CSV in a spreadsheet.
   function field(value: Cell) {

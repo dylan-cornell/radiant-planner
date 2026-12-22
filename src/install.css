@@ -1,0 +1,499 @@
+.installButton {
+  background: #e7f5ef;
+  color: #12675e;
+  border: 1px solid #a7d3c7;
+  font-weight: 620;
+}
+.panelTools .installButton {
+  width: 100%;
+  margin: 7px 0 2px;
+}
+.mobileActions .installButton {
+  position: absolute;
+  bottom: 104px;
+  right: 0;
+  min-height: 42px;
+  padding: 0 16px;
+  font-size: 13px;
+  box-shadow: 0 3px 12px #17233812;
+}
+.canvas:has(.trace) ~ .mobileActions .installButton {
+  display: none;
+}
+.install .reportBody {
+  max-width: 1140px;
+}
+.jobHeader,
+.workTitle,
+.fieldMapBar,
+.stepControls,
+.loopPicker,
+.doneRecord,
+.storedRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.jobHeader,
+.workTitle,
+.storedRow {
+  justify-content: space-between;
+}
+.jobHeader strong {
+  font-size: 19px;
+  letter-spacing: -0.45px;
+  overflow-wrap: anywhere;
+}
+.jobHeader span {
+  margin-left: 16px;
+  color: #516275;
+  font-size: 13px;
+}
+.jobHeader button,
+.fieldMapBar button,
+.doneRecord button,
+.applyStock,
+.storedRow button,
+.workTitle button {
+  color: #15695e;
+  border: 1px solid #d2dee5;
+  background: white;
+  font-size: 13px;
+}
+.install progress {
+  display: block;
+  accent-color: #157a6c;
+  width: 100%;
+  height: 7px;
+  margin: 10px 0 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 0;
+  background: #dce5eb;
+}
+.install progress::-webkit-progress-bar {
+  background: #dce5eb;
+}
+.install progress::-webkit-progress-value {
+  background: #157a6c;
+}
+.install .reportScroll select,
+.install input,
+.install textarea {
+  border: 1px solid #d4dde5;
+  background: white;
+  min-width: 0;
+  border-radius: 7px;
+  min-height: 41px;
+  font: inherit;
+  font-size: 14px;
+  color: #23354a;
+  padding: 5px 9px;
+}
+.install input:focus,
+.install textarea:focus {
+  outline: 2px solid #228578;
+}
+.install textarea,
+.install label select {
+  width: 100%;
+  display: block;
+  margin-top: 7px;
+}
+.install input:disabled {
+  background: #f5f7f9;
+}
+.install button:disabled {
+  opacity: 0.48;
+}
+.loopPicker,
+.stepControls {
+  gap: 6px;
+}
+.loopPicker {
+  margin-bottom: 12px;
+}
+.loopPicker select {
+  flex: 1;
+  max-width: 330px;
+  font-weight: 650 !important;
+}
+.loopPicker button,
+.stepControls button {
+  border: 1px solid #d4dde5;
+  background: white;
+  height: 41px;
+  color: #166e63;
+}
+.loopPicker .nextPending {
+  margin-left: auto;
+  font-size: 13px;
+  padding: 0 14px;
+}
+.guide {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.workCard {
+  background: #fff;
+  border: 1px solid #dce3e9;
+  border-radius: 12px;
+  padding: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 8px #24324706;
+}
+.fieldMapBar {
+  margin-bottom: 12px;
+}
+.fieldMapBar strong {
+  margin-right: auto;
+  font-size: 15px;
+}
+.fieldViewport {
+  overflow: auto;
+  background: #f6f8fb;
+  border: 1px solid #e1e6ed;
+  border-radius: 9px;
+  max-height: 50dvh;
+  overscroll-behavior: contain;
+}
+.fieldDrawing {
+  display: block;
+  width: 100%;
+  max-height: 49dvh;
+}
+.fieldViewport.wide .fieldDrawing {
+  min-width: 1200px;
+  max-height: none;
+}
+.flowSteps,
+.passValues {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.flowSteps {
+  margin: 12px 0;
+}
+.flowSteps button {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  min-height: 57px;
+  color: #475c71;
+}
+.flowSteps button strong {
+  color: #12675e;
+  font-size: 13px;
+}
+.flowSteps button:first-child strong {
+  color: #c04417;
+}
+.flowSteps button:last-child strong {
+  color: #2351ae;
+}
+.flowSteps button[aria-pressed='true'] {
+  background: #eaf7f3;
+  border-color: #27937f;
+}
+.flowSteps button:first-child[aria-pressed='true'] {
+  background: #fff2e9;
+  border-color: #db7442;
+}
+.flowSteps button:last-child[aria-pressed='true'] {
+  background: #eff4ff;
+  border-color: #376ece;
+}
+.passReadout {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.stepControls {
+  justify-content: center;
+}
+.passValues {
+  margin: 13px 0 5px;
+  font-size: 12px;
+  color: #586778;
+  text-align: center;
+}
+.passValues strong {
+  display: block;
+  font-size: 16px;
+  color: #202d40;
+  margin-top: 5px;
+}
+.jobSide,
+.fieldNarrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.fieldNarrow {
+  max-width: 740px;
+  margin: 0 auto;
+}
+.fieldHint,
+.workCard p,
+.workTitle span,
+.storedRow {
+  font-size: 13px;
+  line-height: 1.48;
+  color: #52647b;
+}
+.workCard p {
+  margin: 10px 0 0;
+}
+.workCard h2 {
+  margin: 13px 0 5px;
+  letter-spacing: -0.5px;
+  font-size: 24px;
+}
+.workTitle {
+  font-size: 15px;
+}
+.recordBox {
+  border-top: 1px solid var(--line);
+  margin-top: 15px;
+}
+.recordForm,
+.testFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  margin: 14px 0 10px;
+}
+.recordForm {
+  grid-template-columns: minmax(78px, 1fr) minmax(120px, 1.6fr);
+}
+.fieldNarrow .recordForm {
+  grid-template-columns: 1fr 1fr auto;
+}
+.recordForm label,
+.testFields label {
+  min-width: 0;
+}
+.applyStock {
+  min-height: 41px;
+}
+.completeRun {
+  background: #146e62;
+  color: white;
+  margin-top: 14px;
+  width: 100%;
+  min-height: 46px;
+  font-weight: 620;
+}
+.completeRun:hover:not(:disabled) {
+  background: #0d554c;
+}
+.doneRecord {
+  margin-top: 15px;
+  padding: 12px;
+  background: #e7f5ef;
+  color: #12675e;
+  border-radius: 8px;
+  line-height: 1.6;
+  font-size: 13px;
+}
+.doneRecord button {
+  margin-left: auto;
+}
+.coilLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.coilLinks button {
+  color: #12675e;
+  background: #eaf7f3;
+  font-size: 13px;
+}
+.fieldAlert {
+  background: #fff3df;
+  border: 1px solid #f2d4a4;
+  color: #874216;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.fieldAlert button {
+  display: inline;
+  text-decoration: underline;
+  min-height: 26px;
+}
+.fieldAlert summary {
+  justify-content: start;
+  min-height: 26px;
+  white-space: normal;
+}
+.fieldAlert summary:before {
+  content: '+';
+}
+.fieldAlert[open] summary:before {
+  content: '−';
+}
+.fieldPrint {
+  display: none;
+}
+@media (max-width: 800px) {
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .workCard {
+    padding: 13px;
+  }
+  .install .reportScroll select,
+  .install input,
+  .install textarea {
+    font-size: 16px;
+  }
+  .workCard p,
+  .fieldHint {
+    font-size: 12px;
+  }
+  .install .reportBody {
+    padding: 12px 10px 36px;
+  }
+  .jobHeader strong {
+    font-size: 16px;
+  }
+  .jobHeader span {
+    display: block;
+    margin: 3px 0 0;
+    font-size: 12px;
+  }
+  .jobHeader button {
+    font-size: 12px;
+  }
+  .install progress {
+    margin: 8px 0 12px;
+  }
+  .passValues {
+    font-size: 11px;
+  }
+  .passValues strong {
+    font-size: 14px;
+  }
+  .fieldMapBar {
+    gap: 6px;
+  }
+  .fieldMapBar strong {
+    font-size: 13px;
+  }
+  .fieldMapBar button {
+    font-size: 12px;
+  }
+  .loopPicker button {
+    padding: 0 6px;
+  }
+  .loopPicker .nextPending {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .flowSteps {
+    margin: 10px 0;
+  }
+  .flowSteps button {
+    font-size: 11px;
+    padding: 4px;
+    min-height: 49px;
+  }
+  .flowSteps button strong {
+    font-size: 12px;
+  }
+  .fieldNarrow .recordForm {
+    gap: 6px;
+  }
+}
+@media (max-width: 435px) {
+  .loopPicker .nextPending {
+    display: none;
+  }
+  .loopPicker select {
+    max-width: none;
+  }
+  .testFields {
+    gap: 8px;
+  }
+  .testFields input[type='date'] {
+    padding: 2px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 560px) {
+  .mobileActions .installButton {
+    bottom: 55px;
+    right: 110px;
+  }
+}
+@media (max-height: 560px) and (max-width: 600px) {
+  .mobileActions .installButton {
+    bottom: 104px;
+    right: 0;
+  }
+}
+@media print {
+  .fieldPrint {
+    display: block;
+  }
+  .fieldPrint .loopPaper {
+    break-inside: avoid;
+  }
+  .paperGrid {
+    display: grid;
+    grid-template-columns: 56% 42%;
+    gap: 2%;
+    align-items: center;
+  }
+  .paperGrid .fieldDrawing {
+    height: 103mm;
+    max-height: none;
+    background: #f7f9fb;
+  }
+  .paperOverview {
+    display: flex;
+    gap: 4mm;
+    align-items: center;
+    margin-top: 3mm;
+    line-height: 1.7;
+    font-size: 9pt;
+  }
+  .paperOverview .fieldDrawing {
+    width: 52%;
+    height: 43mm;
+  }
+  .paperOverview .drawingKey {
+    padding: 0;
+    border: 0;
+    gap: 3mm;
+  }
+  .paperOverview .drawingKey span {
+    font-size: 9pt;
+  }
+  .loopPaper .paperGrid table {
+    margin-top: 1mm;
+  }
+  .loopPaper .paperGrid td,
+  .loopPaper .paperGrid th {
+    padding: 0.48mm 1mm;
+    line-height: 1.1;
+    font-size: 8.5pt;
+  }
+  .fieldPrint .sheetTitle {
+    margin-bottom: 3mm;
+  }
+  .fieldLog p {
+    overflow-wrap: anywhere;
+  }
+}
