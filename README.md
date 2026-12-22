@@ -4,7 +4,17 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.7.0 · Printable drawings, loop schedules and material estimates** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.8.0 · Route optimization, layout comparison and spacing checks** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Comparing routes
+
+1. Draw heating groups or choose **Auto-generate groups**. Place your manifolds, set spacing, end allowances, bend limits and port counts, then open **Routes → Optimize routes**.
+2. Set **Target spread** from 5% to 30%. The default is 10%. For each manifold, spread is the difference between the longest and shortest connected loops divided by their average length across the manifold. The comparison lists the worst manifold and shows individual ranges below. Totals include supply, return and both end allowances. A target may be unattainable.
+3. The search can move a full shared edge between unlocked rectangles and split automatic groups that span multiple manifolds. Turn off boundary changes to keep the current outlines. **Fill ungrouped floor** optionally tries to add groups where usable floor remains. Locked groups and manual port assignments stay in place.
+4. Select **Current** or an alternative to review it. **Show gaps** highlights usable floor farther than 60% of the specified spacing from drawn tubing, including feeds. Keep-outs and their clearances are excluded. Rounded turns are approximated for this overlay. It measures geometry only. Check thermal coverage, physical pipe separation, bend limits and system hydraulics independently.
+5. Choose **Use layout** to return to the route preview. You can edit or lock runs before choosing **Show on plan**. **Back** leaves the comparison without taking a suggestion. **Cancel** in the route preview discards all pending changes. Main **Undo** reverses an applied layout. Saved projects retain the chosen routing strategy, pattern, tolerance and group boundaries. **Standard routing** disables the strategy while keeping current boundaries.
+
+The search runs locally in a browser worker. It compares spiral and serpentine patterns, shifted feed corridors, alternative scan directions, and perimeter lanes for corner manifolds around obstacles. The search is bounded and can miss feasible solutions. It displays up to three different alternatives that pass connection, crossing, length and configured floor bend checks. Some may exceed the balance target. Prefer a feasible option that meets your coverage and loop requirements. Check the route warnings again after edits.
 
 ## Printing and estimating materials
 
@@ -118,7 +128,9 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 | 0.5 | Obstacle avoidance, manifold connections and loop balancing |
 | 0.6 | Manual routing, locks and validation |
 | 0.7 | Material estimates and printable drawings |
-| 1.0 | Offline use, installation mode and cross-device testing |
+| 0.8 | Route comparison, spacing checks, group optimization and loop balancing |
+| 0.9 | Installation mode |
+| 1.0 | Offline use, project management and cross-device testing |
 
 ## Design priorities
 

@@ -5,7 +5,7 @@ import { RouteLayer } from './RouteLayer.tsx'
 import { useMemo, useState } from 'react'
 import { Check, TriangleAlert } from 'lucide-react'
 import { area, bounds } from './model.ts'
-import type { Plan, Room, Units } from './model.ts'
+import type { Plan, Room, Units, Point } from './model.ts'
 import { color, vertices, labelPoint, clearancePaths } from './geometry.ts'
 import { suggestGroups } from './grouping.ts'
 
@@ -14,11 +14,13 @@ export function Diagram({
   added,
   routes,
   focus,
+  gaps,
 }: {
   plan: Plan
   added: Room[]
   routes?: Route[]
   focus?: string
+  gaps?: Point[][]
 }) {
   const ms = plan.manifolds ?? []
   const focusRoute = routes?.find((r) => r.row.group.id === focus)
@@ -89,6 +91,15 @@ export function Diagram({
           <polygon points={points(r)} fill="url(#previewHatch)" stroke="#c83b49" />
         </g>
       ))}
+      {gaps?.length ? (
+        <path
+          data-gaps=""
+          fill="#f5a312"
+          fillOpacity=".9"
+          fillRule="evenodd"
+          d={gaps.map((ring) => 'M' + ring.map((p) => x(p.x) + ',' + y(p.y)).join(' ') + 'Z').join(' ')}
+        />
+      ) : null}
       {routes && (
         <RouteLayer
           routes={routes}

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { OptimizePreview } from './OptimizePreview.tsx'
+import { WandSparkles } from 'lucide-react'
 import { LoopEditor } from './LoopEditor.tsx'
 import { snapshot, withLock, review } from './manual.ts'
 import type { RouteLock } from './manual.ts'
@@ -25,6 +27,7 @@ export function RoutePreview({
   cancel: () => void
 }) {
   const [plan, setPlan] = useState(original)
+  const [optimizing, setOptimizing] = useState(false)
   const [edit, setEdit] = useState<{ group: number; index: number; number: number }>()
   const [notice, warn] = useState('')
   const [pattern, setPattern] = useState<Pattern>(plan.routing ?? 'spiral')
@@ -52,6 +55,21 @@ export function RoutePreview({
     setEdit(undefined)
     warn('')
   }
+  if (optimizing)
+    return (
+      <OptimizePreview
+        plan={{ ...plan, routing: pattern }}
+        units={units}
+        back={() => setOptimizing(false)}
+        choose={(next) => {
+          setPlan(next)
+          setPattern(next.routing ?? 'spiral')
+          setFocus('')
+          warn('')
+          setOptimizing(false)
+        }}
+      />
+    )
   if (edit) {
     const route = routes[edit.group]
     return (
@@ -103,6 +121,18 @@ export function RoutePreview({
           </button>
         ))}
       </div>
+      <button className="optimizeButton" onClick={() => setOptimizing(true)}>
+        <WandSparkles size={16} />
+        Optimize routes
+      </button>
+      {plan.optimization && (
+        <div className="tuned">
+          Optimized · {plan.optimization.tolerance}% target
+          <button onClick={() => setPlan({ ...plan, optimization: undefined })}>
+            Standard routing
+          </button>
+        </div>
+      )}
       <Diagram plan={plan} added={[]} routes={routes} focus={focus} />
       <div className="routeLegend">
         <span>Supply</span>

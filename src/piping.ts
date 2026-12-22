@@ -93,6 +93,7 @@ export type CircuitPlan = ReturnType<typeof estimate> & {
   pex: Pex
   manifold?: Manifold
   ports: number[]
+  optimization?: Plan['optimization']
   contactError?: boolean
   warning: string
 }
@@ -107,7 +108,15 @@ export type Schedule = {
 export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold, connect: Planner) {
   const pex = group.assignment?.pex ?? plan.pex ?? defaults
   const initial = estimate(net, pex, 0)
-  const row: CircuitPlan = { group, pex, manifold, ports: [], warning: '', ...initial }
+  const row: CircuitPlan = {
+    group,
+    pex,
+    optimization: plan.optimization,
+    manifold,
+    ports: [],
+    warning: '',
+    ...initial,
+  }
   const fail = (reason: string) => ({ ...initial, manifold, reason, total: null, leads: 0 })
   if (!initial.count || initial.count > maxPorts) return { ...initial, manifold, reason: '' }
   let last: ReturnType<typeof estimate> | undefined
@@ -161,7 +170,14 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     .filter((r) => r.kind === 'group')
     .map((group) => {
       const pex = group.assignment?.pex ?? plan.pex ?? defaults
-      return { group, pex, ports: [], warning: '', ...estimate(usable.get(group.id) ?? 0, pex, 0) }
+      return {
+        group,
+        pex,
+        optimization: plan.optimization,
+        ports: [],
+        warning: '',
+        ...estimate(usable.get(group.id) ?? 0, pex, 0),
+      }
     })
   const strict = requiresContact(plan)
   function candidates(row: CircuitPlan) {

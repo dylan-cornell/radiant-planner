@@ -1070,6 +1070,11 @@ function App() {
               plan to save. Unlock regenerates the group.
             </p>
             <p>
+              Use <strong>Routes → Optimize routes</strong> to compare connected layouts, adjust the
+              target length spread per manifold and highlight spacing gaps. Review changes to groups,
+              choose Use layout, then Show on plan.
+            </p>
+            <p>
               Open <strong>Export → Print &amp; materials</strong> for a dimensioned drawing, loop
               schedule and tubing list. Use Materials to set coil length and reserve. Choose Print / PDF
               to print all sheets or just the current tab.

@@ -3,7 +3,7 @@ import type { CircuitPlan } from './piping.ts'
 
 // Alternate nested turns between the inward and outward legs. The last
 // U-turn returns into the other leg, so both ends exit on the same edge.
-export function spiral(width: number, rows: number, s: number) {
+export function spiral(width: number, rows: number, s: number, fillCenter = false) {
   // A narrow field can run out of columns before it runs out of rows.
   const turns = Math.min(rows / 2, Math.floor((width / s + 1 + 1e-8) / 2))
   const legs: Point[][] = [[], []]
@@ -18,6 +18,13 @@ export function spiral(width: number, rows: number, s: number) {
       { x: right, y: bottom },
       { x: Math.max(0, i - (i === turns - 1 ? 1 : 0)) * s, y: bottom },
     )
+    // When width limits the turns, extend the last U into the long
+    // open center, one pitch clear of both neighboring passes.
+    if (fillCenter && i === turns - 1 && i > 0 && bottom - top >= 3 * s - 1e-6) {
+      const x = (i - 1) * s
+      leg.pop()
+      leg.push({ x: x + s, y: bottom }, { x: x + s, y: top + s }, { x, y: top + s })
+    }
   }
   return [...legs[0], ...legs[1].reverse()]
 }
@@ -33,7 +40,7 @@ type Run = { points: Point[]; leads: Point[][] }
 
 // Work in coordinates relative to the manifold, with the feed corridor
 // along the local y axis. Each bank of strips opens onto its own side.
-export function* corridors(row: CircuitPlan, pattern: Pattern) {
+export function* corridors(row: CircuitPlan, pattern: Pattern, shift = 0) {
   const {
     group: g,
     manifold: m,
@@ -42,11 +49,16 @@ export function* corridors(row: CircuitPlan, pattern: Pattern) {
   } = row
   if (!m || m.x < g.x || m.x > g.x + g.w || m.y < g.y || m.y > g.y + g.h) return
   for (const swap of [!m.vertical, m.vertical]) {
-    const left = swap ? m.y - g.y : m.x - g.x
+    // Slide the lane axis while leaving the manifold and exterior walls fixed.
+    const left = (swap ? m.y - g.y : m.x - g.x) + shift
     const right = (swap ? g.h : g.w) - left
+    if (shift && (count === 1 || Math.min(left, right) < 1.5 * s)) continue
     const height = swap ? g.w : g.h
     const top = swap ? g.x - m.x : g.y - m.y
-    const world = (x: number, y: number) => ({ x: m.x + (swap ? y : x), y: m.y + (swap ? x : y) })
+    const world = (x: number, y: number) => ({
+      x: m.x + (swap ? y : x + shift),
+      y: m.y + (swap ? x + shift : y),
+    })
 
     function bank(span: number, side: number, n: number): Run[] {
       if (!n) return []
@@ -99,12 +111,13 @@ export function* corridors(row: CircuitPlan, pattern: Pattern) {
           pattern === 'spiral' && width < depth
             ? (2 * Math.floor((width / s + 1 + 1e-8) / 2) - 1) * s
             : width
-        const path = pattern === 'spiral' ? spiral(reach, rows, s) : snake(reach, rows, s)
+        const path =
+          pattern === 'spiral' ? spiral(reach, rows, s, !!row.optimization) : snake(reach, rows, s)
 
         const points = path.map((p) =>
           world(side * (inset + (width - reach) / 2 + p.x), y + sign * p.y),
         )
-        const lead = (p: Point, d: number) => [world(0, 0), ...(lanes.get(d) ?? []), p]
+        const lead = (p: Point, d: number) => [{ x: m!.x, y: m!.y }, ...(lanes.get(d) ?? []), p]
         runs.push({ points, leads: [lead(points[0], y), lead(points.at(-1)!, next).reverse()] })
       }
       return runs
@@ -142,4 +155,72 @@ export function* corridors(row: CircuitPlan, pattern: Pattern) {
       if (a.length + b.length === count) yield [...a, ...b]
     }
   }
+}
+
+// Reserve perimeter lanes for clipped serpentine runs. A detached strip
+// behind an island can open on the far wall and be fed around the top.
+// Work in the scan's frame with the corner manifold as the origin.
+export function perimeterRuns(
+  row: CircuitPlan,
+  paths: Point[][],
+  transpose: boolean,
+): Run[] | undefined {
+  const {
+    group: g,
+    manifold: m,
+    pex: { spacing: s },
+  } = row
+  if (!m || !paths.length) return
+  const sx = m.x === g.x ? 1 : m.x === g.x + g.w ? -1 : 0
+  const sy = m.y === g.y ? 1 : m.y === g.y + g.h ? -1 : 0
+  if (!sx || !sy) return
+  const world = (u: number, v: number) => ({
+    x: m.x + sx * (transpose ? v : u),
+    y: m.y + sy * (transpose ? u : v),
+  })
+  const width = transpose ? g.h : g.w
+  const local = paths.map((ps) =>
+    ps.map((p) => {
+      const x = sx * (p.x - m.x),
+        y = sy * (p.y - m.y)
+      return transpose ? { x: y, y: x } : { x, y }
+    }),
+  )
+  const ends = local.flatMap((ps) => [ps[0], ps.at(-1)!])
+  const left = ends.filter((p) => p.x < s)
+  const right = ends.filter((p) => p.x > width - s)
+  if (left.length + right.length !== ends.length) return
+  const pitch = Math.min(2.5, s / 2)
+  const nearInset = Math.max(s / 2, (left.length + 1) * pitch)
+  const farInset = Math.max(s / 2, (right.length + 1) * pitch)
+  if (nearInset + farInset + 2 * s >= width) return
+  const fan = Math.min(...local.flat().map((p) => p.y)) / 2
+  const farPitch = Math.min(pitch, (fan * 2) / (right.length + 1))
+  if (right.length && farPitch < 1) return
+  const lanes = new Map<Point, Point[]>()
+  for (const side of [left, right]) {
+    side.sort((p, q) => q.y - p.y)
+    for (const [i, p] of side.entries()) {
+      const d = (i + 1) * (side === left ? pitch : farPitch)
+      const lane =
+        side === left
+          ? [world(d, fan), world(d, p.y)]
+          : [world(nearInset * 2, d), world(width - d, d), world(width - d, p.y)]
+      lanes.set(p, [world(0, 0), ...lane])
+    }
+  }
+  const result: Run[] = []
+  for (const ps of local) {
+    const points = ps.map((p) => world(Math.max(nearInset, Math.min(width - farInset, p.x)), p.y))
+    for (let i = 1; i < points.length; i += 2)
+      if (Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) < s - 1e-4) return
+    result.push({
+      points,
+      leads: [
+        [...lanes.get(ps[0])!, points[0]],
+        [points.at(-1)!, ...lanes.get(ps.at(-1)!)!.slice().reverse()],
+      ],
+    })
+  }
+  return result
 }

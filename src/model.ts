@@ -21,7 +21,9 @@ export type Room = Point & {
   lock?: RouteLock
 }
 export type Pattern = 'spiral' | 'serpentine'
+export type Optimization = { goal: 'balance' | 'coverage' | 'feeds'; tolerance: number }
 export type Plan = {
+  optimization?: Optimization
   requireContact?: boolean
   routing?: Pattern
   name: string
@@ -185,6 +187,12 @@ export function readPlan(data: unknown): Plan {
     typeof p.name !== 'string' ||
     (p.requireContact !== undefined && typeof p.requireContact !== 'boolean') ||
     (p.routing !== undefined && p.routing !== 'spiral' && p.routing !== 'serpentine') ||
+    (p.optimization !== undefined &&
+      (!p.optimization ||
+        !['balance', 'coverage', 'feeds'].includes(p.optimization.goal) ||
+        !Number.isFinite(p.optimization.tolerance) ||
+        p.optimization.tolerance < 0 ||
+        p.optimization.tolerance > 100)) ||
     !Array.isArray(p.rooms) ||
     !(p.zones === undefined || Array.isArray(p.zones)) ||
     p.rooms.some((r) => !r || r.kind !== undefined) ||

@@ -1,10 +1,10 @@
 import { crossesFloor, feedConflict } from './crossings.ts'
-import { corridors, spiral, snake } from './corridor.ts'
-import { footprint, routingArea, vertices, reshape } from './geometry.ts'
+import { perimeterRuns, corridors, spiral, snake } from './corridor.ts'
+import { connectionRegion, footprint, routingArea, vertices, reshape } from './geometry.ts'
 import type { RouteLock } from './manual.ts'
 import type { Pattern, Point, Room } from './model.ts'
 import type { CircuitPlan, Schedule } from './piping.ts'
-import { pathLength } from './connections.ts'
+import { pathInside, pathLength } from './connections.ts'
 import type { Planner } from './connections.ts'
 export const maxPorts = 48
 
@@ -15,6 +15,7 @@ const coord = (p: Point) => p.x + ',' + p.y
 function centerline(points: Point[], spacing: number) {
   let minRadius = Infinity
   const bends: [Point, Point][] = []
+  const trace = [points[0]]
   let d = 'M' + coord(points[0]),
     floor = 0
   for (let i = 1; i < points.length; i++) {
@@ -39,11 +40,19 @@ function centerline(points: Point[], spacing: number) {
     const from = tangent(a, before),
       to = tangent(c, after)
     bends.push([from, to])
+    // Two chords approximate each quarter turn for the spacing overlay.
+    const k = 1 - Math.SQRT1_2
+    trace.push(
+      from,
+      { x: b.x + k * (from.x + to.x - 2 * b.x), y: b.y + k * (from.y + to.y - 2 * b.y) },
+      to,
+    )
     d +=
       ' L' + coord(from) + ' A' + radius + ' ' + radius + ' 0 0 ' + (turn > 0 ? 1 : 0) + ' ' + coord(to)
     floor -= (2 - Math.PI / 2) * radius
   }
-  return { d, floor, bends, minRadius }
+  trace.push(points.at(-1)!)
+  return { d, floor, bends, minRadius, trace }
 }
 
 function rectangles(row: CircuitPlan, pattern: Pattern) {
@@ -99,19 +108,32 @@ function canJoin(edges: Edge[], x: number, lo: number, hi: number) {
 
 // Irregular groups use scan lines. Only connect consecutive passes when a
 // common turn fits. Separate chains remain visible as separate circuits.
-function scan(row: CircuitPlan, blocked: Room[]) {
+function scan(
+  row: CircuitPlan,
+  blocked: Room[],
+  transpose = row.group.h > row.group.w,
+  fromLeft: boolean | 'edge' | 'divided' = true,
+) {
   const {
     group: g,
     pex: { spacing: s },
   } = row
-  const transpose = g.h > g.w
   const swap = (p: Point) => (transpose ? { x: p.y, y: p.x } : p)
+  // Normalize a perimeter sweep to the manifold corner. Reflect before
+  // clipping so a mirrored island gets exactly the same strip ownership.
+  const reflect = (p: Point) =>
+    typeof fromLeft === 'boolean'
+      ? p
+      : {
+          x: row.manifold?.x === g.x + g.w ? 2 * g.x + g.w - p.x : p.x,
+          y: row.manifold?.y === g.y + g.h ? 2 * g.y + g.h - p.y : p.y,
+        }
   const rings = routingArea(g, blocked, s / 2)
   const edges: Edge[] = rings.flatMap((r) =>
-    r.map((a, i): Edge => [swap(a), swap(r[(i + 1) % r.length])]),
+    r.map((a, i): Edge => [swap(reflect(a)), swap(reflect(r[(i + 1) % r.length]))]),
   )
   if (!edges.length) return []
-  const h = Math.min(g.w, g.h),
+  const h = transpose ? g.w : g.h,
     rows = Math.floor(h / s)
   if (rows * edges.length > 2000000) throw Error('Divide this complex group into smaller shapes.')
   const runs: Run[] = []
@@ -124,6 +146,13 @@ function scan(row: CircuitPlan, blocked: Room[]) {
       .filter(([a, b]) => a.y > scanY !== b.y > scanY)
       .map((e) => atY(e, scanY))
       .sort((a, b) => a - b)
+    // Continue both sides of an island through the unobstructed rows.
+    // Leave a pitch between opposing turns and give the nearer side
+    // slightly more area to compensate for its shorter perimeter feeds.
+    if (fromLeft === 'divided' && xs.length === 2) {
+      const mid = (transpose ? g.y : g.x) + (transpose ? g.h : g.w) * 0.53
+      if (xs[0] + 1.5 * s < mid && xs[1] - 1.5 * s > mid) xs.splice(1, 0, mid - s / 2, mid + s / 2)
+    }
     const next: Run[] = []
     for (let k = 1; k < xs.length; k += 2) {
       const lane = { left: xs[k - 1], right: xs[k], y: scanY }
@@ -146,7 +175,11 @@ function scan(row: CircuitPlan, blocked: Room[]) {
         break
       }
       if (!joined) {
-        const run = { lanes: [lane], fromLeft: true }
+        const start = transpose ? g.y : g.x
+        const run = {
+          lanes: [lane],
+          fromLeft: typeof fromLeft === 'boolean' ? fromLeft : lane.left - start < s,
+        }
         next.push(run)
         runs.push(run)
         if (runs.length > maxPorts)
@@ -158,7 +191,9 @@ function scan(row: CircuitPlan, blocked: Room[]) {
   while (runs.length && runs.length < row.count) {
     const longest = runs.reduce((a, b) => (a.lanes.length >= b.lanes.length ? a : b))
     if (longest.lanes.length < 2) break
-    const lanes = longest.lanes.splice(Math.ceil(longest.lanes.length / 2))
+    const n = longest.lanes.length
+    const split = typeof fromLeft !== 'boolean' && n >= 4 ? 2 * Math.round(n / 4) : Math.ceil(n / 2)
+    const lanes = longest.lanes.splice(split)
     runs.splice(runs.indexOf(longest) + 1, 0, {
       lanes,
       fromLeft: longest.fromLeft === (longest.lanes.length % 2 === 0),
@@ -167,7 +202,10 @@ function scan(row: CircuitPlan, blocked: Room[]) {
   return runs.map(({ lanes, fromLeft }) =>
     lanes.flatMap(({ left, right, y }, i) => {
       const forward = fromLeft === (i % 2 === 0)
-      return [swap({ x: forward ? left : right, y }), swap({ x: forward ? right : left, y })]
+      return [
+        reflect(swap({ x: forward ? left : right, y })),
+        reflect(swap({ x: forward ? right : left, y })),
+      ]
     }),
   )
 }
@@ -203,7 +241,7 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, pa
     end = points.at(-1)!
   const first = distance(points[1], start)
   const direction = { x: (points[1].x - start.x) / first, y: (points[1].y - start.y) / first }
-  const { d, floor, bends, minRadius } = centerline(points, pex.spacing)
+  const { d, floor, bends, minRadius, trace } = centerline(points, pex.spacing)
   let leads = paired ?? []
   let shared = false
   if (m && !paired) {
@@ -221,6 +259,7 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, pa
     d,
     points,
     bends,
+    trace,
     minRadius,
     tight: minRadius + 1e-6 < (pex.radius ?? 0),
     floor,
@@ -293,6 +332,47 @@ function disconnect(l: Loop, row: CircuitPlan) {
   l.shared = false
 }
 
+// Rank measured circuits, including the two leads and end allowances. Validate
+// shifted fans against every pass and every other feed before accepting them.
+function rankFields(choices: Loop[][], row: CircuitPlan) {
+  const { goal, tolerance } = row.optimization!
+  const options = choices
+    .filter((ls) => ls.length && !ls.some((l) => l.blocked))
+    .map((loops) => {
+      const lengths = loops.map((l) => l.total)
+      const peak = Math.max(...lengths)
+      const mean = lengths.reduce((a, b) => a + b) / loops.length
+      const spread = peak - Math.min(...lengths)
+      const missed = Math.max(0, spread - (mean * tolerance) / 100)
+      const travel = loops.reduce((n, l) => n + l.travel, 0) / loops.length
+      const unused = Math.max(0, row.floor - loops.reduce((n, l) => n + l.floor, 0)) / loops.length
+      const excess = Math.max(0, peak - row.pex.limit)
+      const cost =
+        (goal === 'balance' ? missed * 6 + spread : 0.28 * spread) +
+        (goal === 'feeds' ? 4 : 0.45) * travel +
+        (goal === 'coverage' ? 6 : 1.5) * unused
+      return { loops, excess, cost, tight: loops.some((l) => l.tight) }
+    })
+    .sort((a, b) => Number(a.tight) - Number(b.tight) || a.excess - b.excess || a.cost - b.cost)
+  for (const { loops } of options) {
+    const paths: Point[][] = []
+    let valid = true
+    for (const l of loops)
+      for (const [j, lead] of l.leads.entries()) {
+        const path = j ? lead.slice().reverse() : lead
+        if (
+          crossesFloor(path, j ? l.end : l.start, loops) ||
+          paths.some((p) => feedConflict(p, path))
+        ) {
+          valid = false
+          break
+        }
+        paths.push(path)
+      }
+    if (valid) return loops
+  }
+}
+
 export function field(
   row: CircuitPlan,
   zones: Room[],
@@ -321,6 +401,26 @@ export function field(
   const pattern = regular ? preferred : 'serpentine'
   if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
   if (regular && count && row.manifold) {
+    if (row.optimization) {
+      const offsets =
+        count > 1 && count <= 16 && row.floor / row.pex.spacing < 12000
+          ? [0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -2.5, 2.5, -3, 3]
+          : [0]
+      const choices: Loop[][] = []
+      for (const step of offsets)
+        for (const runs of corridors(row, pattern, step * row.pex.spacing)) {
+          if (runs.reduce((n, r) => n + r.points.length, 0) > budget) continue
+          choices.push(runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads)))
+        }
+      const ranked = rankFields(choices, row)
+      if (ranked)
+        return {
+          regular,
+          pattern,
+          loops: ranked,
+          size: ranked.reduce((n, l) => n + l.points.length, 0),
+        }
+    }
     // Compare both corridor axes and loop splits. Prefer even loop
     // lengths and coverage, with a small bias for the manifold orientation.
     let best: Loop[] | undefined,
@@ -350,32 +450,58 @@ export function field(
       return { regular, pattern, loops: best, size: best.reduce((n, l) => n + l.points.length, 0) }
   }
   const points = !count ? [] : regular ? rectangles(row, pattern) : sweep(row, blocked)
-  const size = points.reduce((n, p) => n + p.length, 0)
-  if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
-  const loops = points.map((p, i) => oriented(p, row, i, connect, regular))
-  if (row.manifold) {
-    const runs = loops.map((l) => l.points)
-    for (const [i, l] of loops.entries()) {
-      if (!l.leads.length) continue
-      const leads = l.leads.slice()
-      for (const [j, path] of leads.entries()) {
-        const end = j ? l.end : l.start
-        if (!crossesFloor(path, end, loops)) continue
-        const toward = j ? l.points.at(-2)! : l.points[1]
-        const detour = connect(row.manifold, end, toward, row.pex.spacing, j, g, runs)
-        if (!detour || crossesFloor(detour.points, end, loops)) {
-          disconnect(l, row)
-          break
+  const build = (points: Point[][]) => {
+    const size = points.reduce((n, p) => n + p.length, 0)
+    if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
+    const loops = points.map((p, i) => oriented(p, row, i, connect, regular))
+    if (row.manifold) {
+      const runs = loops.map((l) => l.points)
+      for (const [i, l] of loops.entries()) {
+        if (!l.leads.length) continue
+        const leads = l.leads.slice()
+        for (const [j, path] of leads.entries()) {
+          const end = j ? l.end : l.start
+          if (!crossesFloor(path, end, loops)) continue
+          const toward = j ? l.points.at(-2)! : l.points[1]
+          const detour = connect(row.manifold, end, toward, row.pex.spacing, j, g, runs)
+          if (!detour || crossesFloor(detour.points, end, loops)) {
+            disconnect(l, row)
+            break
+          }
+          leads[j] = j ? detour.points.reverse() : detour.points
         }
-        leads[j] = j ? detour.points.reverse() : detour.points
-      }
-      if (!l.blocked && leads.some((p, j) => p !== l.leads[j])) {
-        loops[i] = loop(l.points, row, i, connect, leads)
-        loops[i].shared = true
+        if (!l.blocked && leads.some((p, j) => p !== l.leads[j])) {
+          loops[i] = loop(l.points, row, i, connect, leads)
+          loops[i].shared = true
+        }
       }
     }
+    return loops
   }
-  return { regular, pattern, loops, size }
+  const base = build(points)
+  let loops = base
+  if (row.optimization && !regular && row.manifold && count && count <= 16) {
+    const choices = [base]
+    const local = pathInside(connectionRegion([g], blocked, 0).free)
+    for (const transpose of [false, true])
+      for (const fromLeft of ['edge', 'divided', true, false] as const) {
+        try {
+          const paths = scan(row, blocked, transpose, fromLeft)
+          if (!paths.length || paths.length > Math.max(count, base.length)) continue
+          if (typeof fromLeft !== 'boolean') {
+            const runs = perimeterRuns(row, paths, transpose)
+            if (!runs || runs.reduce((n, r) => n + r.points.length, 0) > budget) continue
+            const lanes = runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads))
+            if (lanes.every((l) => local(l.points) && l.bends.every(local) && l.leads.every(local)))
+              choices.push(lanes)
+          } else choices.push(build(paths))
+        } catch {
+          /* A different scan direction can exceed the preview budget. */
+        }
+      }
+    loops = rankFields(choices, row) ?? base
+  }
+  return { regular, pattern, loops, size: loops.reduce((n, l) => n + l.points.length, 0) }
 }
 
 export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pattern): Route[] {

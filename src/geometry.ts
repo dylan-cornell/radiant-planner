@@ -301,3 +301,27 @@ export function avoidRuns(free: Point[][], runs: Point[][], spacing: number) {
     ),
   )
 }
+
+// Geometric spacing check only. Buffer each path by its own design pitch,
+// then subtract the union from usable floor, keeping interior rings.
+export function spacingGaps(shapes: Room[], fields: { spacing: number; paths: Point[][] }[]) {
+  const floor = clip(
+    shapes.filter((r) => !r.kind).map(path),
+    shapes.filter((r) => r.kind === 'keepout').flatMap(offset),
+  )
+  const masks: C.Paths = []
+  for (const { spacing, paths } of fields) {
+    if (!paths.length) continue
+    const engine = new C.ClipperOffset(2, scale * spacing * 0.01)
+    const out: C.Paths = []
+    engine.AddPaths(
+      paths.map((ps) => ps.map(toInt)),
+      C.JoinType.jtRound,
+      C.EndType.etOpenRound,
+    )
+    engine.Execute(out, Math.round(0.6 * spacing * scale))
+    masks.push(...out)
+  }
+  const gaps = clip(floor, masks)
+  return { rings: outlines(gaps), area: pathArea(gaps), usable: pathArea(floor) }
+}

@@ -1,0 +1,158 @@
+.optimizeButton {
+  width: 100%;
+  min-height: 40px;
+  background: #126e63;
+  color: white;
+  font-weight: 600;
+}
+.optimizeButton:hover:not(:disabled) {
+  background: #105f56;
+}
+.optHeading,
+.optHeading label,
+.mapControls,
+.tuned {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.optHeading label,
+.tuned,
+.mapControls button {
+  font-size: 12px;
+  color: #495d70;
+}
+.tuned button,
+.mapControls button {
+  color: #126e63;
+  font-size: 12px;
+}
+.optHeading select {
+  background: white;
+  border: 1px solid #cdd9e1;
+  border-radius: 7px;
+  padding: 6px;
+  min-height: 36px;
+  color: #202d40;
+  font-size: 16px;
+}
+.optimizer .groupChoice {
+  font-size: 12px;
+  gap: 7px;
+}
+.gapDiagram {
+  overflow: auto;
+  margin-top: 8px;
+  border-radius: 9px;
+  max-height: 45dvh;
+}
+.optimizer .groupDiagram {
+  margin: 0;
+}
+.gapDiagram.enlarged .groupDiagram {
+  width: 1150px;
+  max-width: none;
+}
+.mapControls i {
+  background: #f5a312;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.optGrid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 1fr;
+  gap: 4px;
+  text-align: right;
+  align-items: center;
+  font-size: 13px;
+  padding: 0 10px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.optGrid span:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+.optHead {
+  font-size: 11px;
+  color: #617083;
+  min-height: 28px;
+}
+.optRow {
+  border: 1px solid #dfe4eb;
+  margin-bottom: 5px;
+  min-height: 40px;
+}
+.optRow[aria-pressed='true'] {
+  background: #e9f7f3;
+  color: #12675e;
+  border-color: #228578;
+}
+.optRow .missed {
+  color: #a04b14;
+}
+.optDetails {
+  font-size: 12px;
+  line-height: 1.7;
+  background: #f3f6f9;
+  border-radius: 8px;
+  padding: 9px 12px;
+  margin: 10px 0;
+  color: #425367;
+  overflow-wrap: anywhere;
+}
+.optDetails strong {
+  color: #202d40;
+}
+.optDetails span {
+  float: right;
+  font-weight: 600;
+}
+.adjustments {
+  margin-top: 4px;
+  color: #12675e;
+}
+.optimizer p {
+  font-size: 12px;
+  color: #526275;
+}
+.optBusy {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 140px;
+  font-size: 13px;
+  color: #12675e;
+}
+@media (max-width: 475px) {
+  .optGrid {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .optHead {
+    font-size: 10px;
+  }
+  .optHeading {
+    font-size: 13px;
+  }
+  .optHeading label {
+    font-size: 11px;
+  }
+  .optDetails span {
+    float: none;
+    display: block;
+  }
+}
+@media (max-width: 359px) {
+  .optGrid {
+    font-size: 11px;
+  }
+  .optHead {
+    font-size: 9px;
+  }
+  .optHeading {
+    flex-wrap: wrap;
+  }
+}
