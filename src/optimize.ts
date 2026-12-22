@@ -1,3 +1,4 @@
+import { wallRules, nearWall } from './setbacks.ts'
 import { reserved, boilerLines } from './boiler.ts'
 import { touchingSplit } from './contact.ts'
 import { touches } from './connections.ts'
@@ -9,7 +10,13 @@ import { generateRoutes } from './routes.ts'
 import { review, snapshot } from './manual.ts'
 import { suggestGroups } from './grouping.ts'
 
-export type Search = { plan: Plan; tolerance: number; reshape: boolean; fill: boolean }
+export type Search = {
+  plan: Plan
+  tolerance: number
+  reshape: boolean
+  fill: boolean
+  relocate?: boolean
+}
 
 export function evaluate(plan: Plan, adjusted = false) {
   const zones = plan.zones ?? []
@@ -137,9 +144,62 @@ function* seams(plan: Plan) {
   }
 }
 
-export function compare({ plan, tolerance, reshape, fill }: Search) {
+// Compare one movable manifold at a time, including positions at common
+// group edges. Every proposal goes back through the full routing checks.
+export function* positions(plan: Plan, current: Layout) {
+  const banks = plan.manifolds ?? []
+  const walls = wallRules(plan)
+  const groups = plan.zones?.filter((g) => g.kind === 'group') ?? []
+  for (const m of banks) {
+    if (groups.some((g) => g.lock?.manifold === m.id)) continue
+    const served = groups.filter(
+      (g) =>
+        g.assignment?.target === m.id ||
+        (!g.assignment?.target &&
+          (banks.length === 1 ||
+            current.routes.some((r) => r.row.group.id === g.id && r.row.manifold?.id === m.id))),
+    )
+    if (!served.length) continue
+    const x = Math.max(...served.map((g) => g.x)),
+      y = Math.max(...served.map((g) => g.y))
+    const w = Math.min(...served.map((g) => g.x + g.w)) - x,
+      h = Math.min(...served.map((g) => g.y + g.h)) - y
+    if (w < 0 || h < 0) continue
+    const d = Math.max(0, ...walls.map((a) => a.feeds))
+    const a = Math.min(w / 2, d),
+      b = Math.min(h / 2, d)
+    const seen = new Set<string>()
+    for (const [dx, dy] of [
+      [w / 2, b],
+      [a, h / 2],
+      [w / 2, h - b],
+      [w - a, h / 2],
+      [a, b],
+      [w - a, b],
+      [a, h - b],
+      [w - a, h - b],
+    ]) {
+      const next = { ...m, x: x + dx, y: y + dy }
+      const key = [dx, dy].join()
+      if (
+        seen.has(key) ||
+        nearWall(next, walls) ||
+        banks.some((v) => v.x === next.x && v.y === next.y) ||
+        !served.every((g) => touches(g, next, plan.zones ?? []))
+      )
+        continue
+      seen.add(key)
+      yield { ...plan, manifolds: banks.map((v) => (v === m ? next : v)) }
+    }
+  }
+}
+
+export function compare({ plan, tolerance, reshape, fill, relocate }: Search) {
   const current = evaluate(plan)
-  if (!plan.manifolds?.length || (!plan.zones?.some((g) => g.kind === 'group' && !g.lock) && !fill))
+  if (
+    !plan.manifolds?.length ||
+    (!plan.zones?.some((g) => g.kind === 'group' && (!g.lock || g.lock.fixed)) && !fill)
+  )
     return { current, alternatives: [] as Layout[], select: 0 }
   const choices: Layout[] = []
   // Try expanding into empty floor as one group per connected region
@@ -169,6 +229,13 @@ export function compare({ plan, tolerance, reshape, fill }: Search) {
   for (const routing of ['spiral', 'serpentine'] as const) {
     for (const goal of ['balance', 'coverage', 'feeds'] as const)
       tryPlan({ ...base, routing }, goal, adjusted)
+  }
+  if (relocate) {
+    let attempts = 0
+    for (const option of positions(base, current)) {
+      if (++attempts > 16) break
+      tryPlan(option, base.optimization?.goal ?? 'balance', true)
+    }
   }
   if (reshape) {
     const divided = divideGroups(base)

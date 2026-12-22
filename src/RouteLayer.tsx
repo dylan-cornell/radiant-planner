@@ -1,4 +1,4 @@
-import { color } from './geometry.ts'
+import { color, palette } from './geometry.ts'
 import type { Route } from './routes.ts'
 import type { Point } from './model.ts'
 
@@ -34,9 +34,36 @@ export function RouteLayer({
         const radius = Math.min(pitch * 0.34, 4)
         return (
           <g key={group.id} opacity={dim ? 0.23 : 1}>
+            {row.manifold?.feeds?.axis &&
+              !!row.manifold.feeds.width &&
+              (() => {
+                const m = row.manifold,
+                  r = m.feeds!,
+                  horizontal = r.axis === 'x'
+                const edge = (horizontal ? m.y : m.x) + (r.offset ?? 0) - r.width! / 2
+                const a = Math.max(horizontal ? group.y : group.x, edge)
+                const b = Math.min(horizontal ? group.y + group.h : group.x + group.w, edge + r.width!)
+                return b > a ? (
+                  <rect
+                    data-corridor=""
+                    x={c.x + (horizontal ? group.x : a) * c.s}
+                    y={c.y + (horizontal ? a : group.y) * c.s}
+                    width={(horizontal ? group.w : b - a) * c.s}
+                    height={(horizontal ? b - a : group.h) * c.s}
+                    fill="#4678cd14"
+                    stroke="#436aa5"
+                    strokeDasharray="5 3"
+                  />
+                ) : null
+              })()}
             {loops.map((l, i) => {
               const n = ++index
-              const ink = l.over || l.tight ? '#bd2936' : color(group)
+              const ink =
+                l.over || l.tight
+                  ? '#bd2936'
+                  : row.colorLoops
+                    ? palette[(n - 1) % palette.length]
+                    : color(group)
               const offset = sheet
                 ? (Math.hypot(l.points[1].x - l.start.x, l.points[1].y - l.start.y) * c.s) / 2
                 : 14

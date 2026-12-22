@@ -4,7 +4,22 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.9.4 · Wall setbacks for floor tubing and feeds** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v1.0.0 · Project library, offline planning and manifold routing**
+
+## Projects and offline use
+
+- Tap the plan name → **Project library**. Duplicate the current design, save a named revision or switch projects. New plans, imported files and restored revisions each open separately. The previous single-plan autosave is imported on first use.
+- The planner saves edits in IndexedDB in this browser. It keeps five automatic recovery copies plus named revisions for each project. The first edit after opening a plan saves the previous state. Further edits take a recovery copy at most once every five minutes. If the latest plan fails validation, the app tries to open a readable revision as a separate copy.
+- Wait for **Ready offline** in Project library before leaving the network. On iPhone or iPad, open in Safari and use **Share → Add to Home Screen**. On Android, use **Install planner** if offered or the browser's install option. Open the installed app online once and check its offline status too.
+- Use **Export backup** for an independent .radiant file of the current design. Open that file to transfer between browsers, installed apps and devices. History stays local. Clearing site data or losing browser storage can erase the library. Edit a project in one tab at a time.
+
+## Manifold feeds and individual locks
+
+1. Under **Piping**, select a manifold → **Feed spacing & corridor**. Enter centerline spacing between feeds on that manifold. The router uses the pitch to lay out parallel lanes and checks separation outside the dashed connection circle. Zero keeps the original automatic pitch and disables the check. The circle allows the schematic feeds to converge at the marker. Verify physical connections, clearances and bends on site.
+2. Leave the direction on **Automatic**, or reserve a horizontal or vertical strip through each assigned rectangular group. Set its full width and signed center offset. Positive moves down or right. The blue strip excludes floor passes. Feeds may extend outside it as needed. Some irregular rooms require Automatic or a group split.
+3. Open **Routes**. Use the padlock beside a run, or **Edit → Lock edits**. Change the pattern and press **Show on plan** to save. A partial lock keeps the loop count, ports and spacing while regenerating unlocked paths. If the combination fails validation the planner warns and tries the last saved layout. If that also fails, the group is suspended. Unlock the whole group to change its port schedule.
+4. In **Optimize routes**, enable **Suggest manifold positions** to test alternate locations one manifold at a time. The search skips locked connections, respects exclusions and lists movement distances. Review the diagram before **Use layout → Show on plan**. Changes stay in preview until applied.
+5. **Piping → Color loops individually** cycles through six colors. Red still flags length or bend warnings. **Export → CAD** writes the current geometry to DXF with separate layers for walls, groups, keep-outs, equipment, supply, return and numbered loops. Imperial drawings use inches and metric drawings use millimeters. Show routes on the plan before exporting tubing.
 
 ## Wall setbacks
 
@@ -140,7 +155,7 @@ Moving a room carries zones fully inside it. Resizing walls keeps zones in place
 - Choose **Room** and drag on empty grid space to draw a rectangle. Select it and drag a wall or corner to resize it. Shared walls between rectangles also adjust adjoining rectangles. Drag the center to move the room. Rooms cannot overlap.
 - Tap a dimension or use **Room properties**. On smaller screens, tap the bottom room bar to open the panel. In imperial mode, enter decimal feet, feet and inches such as `12' 6.5"`, or total inches such as `150"`. Metric entries are in meters.
 - Scroll or pinch to zoom. Drag empty space to pan. Use **Measure** to check the distance between two points. Door and window symbols are schematic.
-- The browser saves one working plan locally. Use **Export → Project file** before switching plans or clearing site data. Open the file from the plan-name menu. SVG exports are dimensioned illustrations, not construction drawings.
+- Use **Export → Project file** to back up a plan before clearing site data. Open the file from the plan-name menu. SVG exports are dimensioned illustrations.
 - Keyboard shortcuts include V for select, H for pan, R for room, P for polygon, G for group, K for keep-out, B for manifold, M for measure, F to fit the view, Ctrl/Cmd Z to undo and Ctrl/Cmd Shift Z to redo.
 
 ## Development
@@ -170,7 +185,8 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 | 0.7 | Material estimates and printable drawings |
 | 0.8 | Route comparison, spacing checks, group optimization and loop balancing |
 | 0.9 | Installation guides, wall offsets, field sheets, coil tracking and pressure records |
-| 1.0 | Offline use, project management and cross-device testing |
+| 1.0 | Project library, offline use, individual locks, adjustable feed corridors, manifold position suggestions, loop colors and DXF |
+| Next | Custom loop boundaries, more routing options around obstacles, heating calculations, scaled PDF tracing and cost estimates |
 
 ## Design priorities
 

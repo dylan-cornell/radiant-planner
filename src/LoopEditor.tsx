@@ -51,7 +51,7 @@ export function LoopEditor({
   index: number
   number: number
   units: Units
-  save: (lock: RouteLock) => void
+  save: (lock: RouteLock, indices?: number[]) => void
   cancel: () => void
 }) {
   const { row } = route,
@@ -443,6 +443,17 @@ export function LoopEditor({
       </p>
       <div className="groupActions">
         <button onClick={cancel}>Back</button>
+        {lock.runs.length > 1 && (!g.lock || g.lock.fixed) && (
+          <button
+            disabled={!!error}
+            onClick={() => {
+              const changes = lock.runs.flatMap((run, i) => (run !== base.runs[i] ? [i] : []))
+              save(lock, [...new Set([...(g.lock?.fixed ?? []), index, ...changes])])
+            }}
+          >
+            Lock edits
+          </button>
+        )}
         <button className="primary" disabled={!!error} onClick={() => save(lock)}>
           <Lock size={16} />
           Keep &amp; lock group

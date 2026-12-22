@@ -1,3 +1,6 @@
+import { drawing } from './dxf.ts'
+import { Library } from './Library.tsx'
+import { listProjects, recover, newProject, saveProject, revised, type Project } from './projects.ts'
 import { reserved, boilerDefaults, boilerId } from './boiler.ts'
 import { Install } from './Install.tsx'
 import { Report } from './Report.tsx'
@@ -142,8 +145,11 @@ function Field({
     </label>
   )
 }
-function App() {
-  const [plan, setPlan] = useState<Plan>(initial)
+function App({ start }: { start: Project }) {
+  const [plan, setPlan] = useState<Plan>(start.plan)
+  const current = useRef(start)
+  const [projectId, activate] = useState(start.id)
+  const [project, setProject] = useState(start)
   const [before, past] = useState<Plan[]>([]),
     [after, future] = useState<Plan[]>([])
   const [id, select] = useState(plan.routing ? '' : plan.rooms[0]?.id || '')
@@ -155,7 +161,8 @@ function App() {
   const [menu, setMenu] = useState(''),
     [modal, setModal] = useState(''),
     [open, setOpen] = useState(false)
-  const [saved, setSaved] = useState(true),
+  const [saving, setSaving] = useState(true)
+  const [saved, setSaved] = useState(false),
     [message, setMessage] = useState('')
   const [side, setSide] = useState<Side>('n'),
     [kind, setKind] = useState<Opening['kind']>('window')
@@ -206,6 +213,7 @@ function App() {
     routes?.some(
       (r) =>
         r.feedConflict ||
+        r.crowded ||
         !r.loops.length ||
         r.loops.some((l) => l.over || l.blocked || l.tight || (manifolds.length > 0 && !l.port)) ||
         r.loops.length !== r.row.count,
@@ -252,15 +260,41 @@ function App() {
     setMessage(text)
     timer.current = window.setTimeout(() => setMessage(''), 3400)
   }
+  async function persist(label?: string) {
+    const next = revised(current.current, plan, Date.now(), label)
+    const previous = current.current
+    current.current = next
+    setSaving(true)
+    setSaved(false)
+    try {
+      await saveProject(next)
+      if (current.current === next) {
+        setProject(next)
+        setSaved(true)
+      }
+    } catch (error) {
+      if (current.current === next) {
+        if (label) {
+          current.current = previous
+          setSaving(false)
+          setSaved(true)
+        } else notify('Could not save locally. Export a copy before leaving.')
+      }
+      throw error
+    } finally {
+      if (current.current === next) setSaving(false)
+    }
+  }
+  useEffect(() => {
+    void persist().catch(() => {})
+  }, [plan, projectId])
   useEffect(() => {
     try {
-      localStorage.setItem(storage, JSON.stringify(plan))
       localStorage.setItem(storage + 'unit', units)
-      setSaved(true)
     } catch {
-      setSaved(false)
+      /* Preferences unavailable */
     }
-  }, [plan, units])
+  }, [units])
   useEffect(() => {
     if (modal && modal !== 'Print & materials' && modal !== 'Installation mode')
       dialog.current?.showModal()
@@ -278,8 +312,14 @@ function App() {
   function patch(r: Room, data: Partial<Room>) {
     update(rooms.map((b) => (b === r ? { ...b, ...data } : b)))
   }
-  function load(p: Plan) {
-    commit(p)
+  function load(p: Plan, record = newProject(p)) {
+    if (!saved && !saving && !confirm('The current plan has not been saved. Leave it anyway?')) return
+    current.current = record
+    activate(record.id)
+    setProject(record)
+    past([])
+    future([])
+    setPlan(p)
     setLayer(p.routing ? 'piping' : 'rooms')
     select(p.routing ? '' : p.rooms[0]?.id || '')
     changeTool(p.rooms.length ? 'select' : 'draw')
@@ -497,6 +537,15 @@ function App() {
               <button
                 onClick={() => {
                   setMenu('')
+                  setModal('Project library')
+                }}
+              >
+                <FolderOpen />
+                Project library
+              </button>
+              <button
+                onClick={() => {
+                  setMenu('')
                   setModal('Rename plan')
                 }}
               >
@@ -546,8 +595,10 @@ function App() {
           />
         </div>
         <div className="spacer" />
-        <div className={'saved ' + (!saved ? 'warning' : '')}>
-          {saved ? (
+        <div className={'saved ' + (!saved && !saving ? 'warning' : '')}>
+          {saving ? (
+            'Saving…'
+          ) : saved ? (
             <>
               <Check size={15} />
               Saved locally
@@ -581,6 +632,16 @@ function App() {
               <button disabled={!rooms.length} onClick={() => download(true)}>
                 <FileImage />
                 Drawing (.svg)
+              </button>
+              <button
+                disabled={!rooms.length}
+                onClick={() => {
+                  setMenu('')
+                  saveFile(plan.name + '.dxf', drawing(plan, routes, units), 'application/dxf')
+                }}
+              >
+                <FileImage />
+                CAD (.dxf · {units === 'ft' ? 'in' : 'mm'})
               </button>
               <button
                 disabled={!plan.rooms.length}
@@ -726,6 +787,7 @@ function App() {
               add={() => changeTool('manifold')}
               remove={remove}
               notify={notify}
+              setColors={(colorLoops) => commit({ ...plan, colorLoops })}
               setContact={(requireContact) => commit({ ...plan, requireContact })}
               setWalls={(wallSetbacks, rooms) => commit({ ...plan, wallSetbacks, rooms })}
               setDefaults={(pex) => commit({ ...plan, pex })}
@@ -1035,7 +1097,7 @@ function App() {
           schedule={circuits}
           routes={routes}
           save={commit}
-          saved={saved}
+          saved={saved || saving}
           close={() => setModal('')}
           openRoutes={() => setModal('Generate routes')}
           download={saveFile}
@@ -1067,7 +1129,15 @@ function App() {
             <X />
           </button>
         </div>
-        {modal === 'Generate routes' ? (
+        {modal === 'Project library' ? (
+          <Library
+            current={{ ...project, plan }}
+            saved={saved}
+            open={load}
+            save={persist}
+            backup={() => download()}
+          />
+        ) : modal === 'Generate routes' ? (
           <RoutePreview
             plan={plan}
             units={units}
@@ -1169,9 +1239,9 @@ function App() {
               the current tool.
             </p>
             <p>
-              Your last plan is saved in this browser. Export a project file to keep a backup before
-              switching projects. Use Piping to set project defaults, assign groups and review estimated
-              loop counts.
+              Open Project library from the plan name to switch projects, save revisions and restore
+              backups. Export a file before clearing browser data. Use Piping to set project defaults,
+              assign groups and review estimated loop counts.
             </p>
           </>
         ) : (
@@ -1196,12 +1266,7 @@ function App() {
                   defaultValue={modal === 'New plan' ? blank.name : plan.name}
                 />
               </label>
-              {modal === 'New plan' && (
-                <p>
-                  The new plan will replace the local autosave. Export your current plan first to keep a
-                  copy.
-                </p>
-              )}
+              {modal === 'New plan' && <p>Your current plan stays in the local project library.</p>}
               <button className="primary">{modal === 'New plan' ? 'Create plan' : 'Rename'}</button>
             </form>
           )
@@ -1210,4 +1275,14 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+async function start() {
+  let project: Project | undefined
+  try {
+    const [last] = await listProjects()
+    if (last) project = recover(last)
+  } catch {
+    /* Leave unreadable records untouched and use the original browser save. */
+  }
+  createRoot(document.getElementById('root')!).render(<App start={project ?? newProject(initial())} />)
+}
+void start()

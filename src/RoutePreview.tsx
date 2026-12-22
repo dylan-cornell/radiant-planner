@@ -7,7 +7,7 @@ import { snapshot, withLock, review } from './manual.ts'
 import type { RouteLock } from './manual.ts'
 import { Check, TriangleAlert, Lock, LockOpen, Pencil } from 'lucide-react'
 import { Diagram } from './GroupPreview.tsx'
-import { color } from './geometry.ts'
+import { color, palette } from './geometry.ts'
 import { generateRoutes } from './routes.ts'
 import { coverage } from './geometry.ts'
 import { pipeLength, schedule as allocate } from './piping.ts'
@@ -50,6 +50,7 @@ export function RoutePreview({
   const over = loops.filter((l) => l.over).length
   const missing = routes.filter((r) => !r.loops.length).length
   const tight = routes.reduce((sum, r) => sum + r.loops.filter((l) => l.tight).length, 0)
+  const crowded = routes.some((r) => r.crowded)
   const conflicts = routes.filter((r) => r.feedConflict).length
   const changed = plan !== original
   function update(id: string, lock?: RouteLock) {
@@ -83,7 +84,12 @@ export function RoutePreview({
         number={edit.number}
         units={units}
         cancel={() => setEdit(undefined)}
-        save={(lock) => update(route.row.group.id, lock)}
+        save={(lock, indices) =>
+          update(
+            route.row.group.id,
+            indices && indices.length < lock.runs.length ? { ...lock, fixed: indices } : lock,
+          )
+        }
       />
     )
   }
@@ -166,6 +172,9 @@ export function RoutePreview({
             Wall minimums · {wallSummary}.<br />
           </>
         )}
+        {loops.length > 1 && (
+          <>Use the padlock beside a loop to hold it while the other loops regenerate. </>
+        )}
         Connected totals include both leads and extra per end. Check feed separation, walls and bend
         radii.
         {incomplete && ' Runs without a connection show floor length only.'}
@@ -175,9 +184,10 @@ export function RoutePreview({
           {notice}
         </p>
       )}
-      {(over > 0 || missing > 0 || blocked > 0 || tight > 0 || conflicts > 0) && (
+      {(over > 0 || missing > 0 || blocked > 0 || tight > 0 || conflicts > 0 || crowded) && (
         <p role="alert" className="issue">
           {[
+            crowded ? 'Feed spacing conflict' : '',
             conflicts
               ? conflicts +
                 (conflicts === 1 ? ' group with crossing feeds' : ' groups with crossing feeds')
@@ -205,6 +215,16 @@ export function RoutePreview({
           const editable =
             loops.length > 0 && loops.every((l) => !l.blocked && (!row.manifold || l.port))
           const start = index
+          const fixed = g.lock?.fixed ?? (g.lock ? g.lock.runs.map((_, i) => i) : [])
+          function toggle(i: number) {
+            const route = routes[group]
+            const next = fixed.includes(i) ? fixed.filter((n) => n !== i) : [...fixed, i]
+            if (!next.length) return update(g.id)
+            const lock = snapshot(route)
+            const { error } = review(plan, routes, route, lock)
+            if (error) return warn(g.name + ' · ' + error)
+            update(g.id, next.length === loops.length ? lock : { ...lock, fixed: next })
+          }
           return (
             <div key={g.id} className="routeItem">
               <div className="lockBar">
@@ -214,7 +234,13 @@ export function RoutePreview({
                 >
                   <span className="zoneDot" style={{ background: color(g) }} />
                   <strong>{g.name}</strong>
-                  <small>{actual === 'spiral' ? 'Spiral' : 'Serpentine'}</small>
+                  <small>
+                    {loops.some((l) => l.pattern && l.pattern !== actual)
+                      ? 'Mixed'
+                      : actual === 'spiral'
+                        ? 'Spiral'
+                        : 'Serpentine'}
+                  </small>
                 </button>
                 <button
                   className="lockButton"
@@ -230,12 +256,22 @@ export function RoutePreview({
                   }}
                 >
                   {g.lock ? <Lock size={14} /> : <LockOpen size={14} />}
-                  {g.lock ? 'Unlock' : 'Lock'}
+                  {g.lock?.fixed ? 'Unlock ' + fixed.length : g.lock ? 'Unlock' : 'Lock'}
                 </button>
               </div>
               {loops.map((l, i) => (
                 <div key={i} className={'runRow' + (l.over || l.tight ? ' over' : '')}>
-                  <b style={{ background: l.over ? '#bd2936' : color(g) }}>{++index}</b>
+                  <b
+                    style={{
+                      background: l.over
+                        ? '#bd2936'
+                        : row.colorLoops
+                          ? palette[index % palette.length]
+                          : color(g),
+                    }}
+                  >
+                    {++index}
+                  </b>
                   <span>
                     {bank < 0
                       ? 'Unassigned'
@@ -250,6 +286,19 @@ export function RoutePreview({
                       <small className="leadLength">{pipeLength(l.travel, units)} leads</small>
                     )}
                   </span>
+                  {loops.length > 1 && (
+                    <button
+                      type="button"
+                      className="fixRun"
+                      disabled={!editable}
+                      aria-pressed={fixed.includes(i)}
+                      aria-label={(fixed.includes(i) ? 'Unlock loop ' : 'Lock loop ') + (start + i + 1)}
+                      title={fixed.includes(i) ? 'Unlock this loop' : 'Lock this loop'}
+                      onClick={() => toggle(i)}
+                    >
+                      {fixed.includes(i) ? <Lock size={14} /> : <LockOpen size={14} />}
+                    </button>
+                  )}
                   <button
                     className="editRun"
                     aria-label={'Edit loop ' + (start + i + 1)}
@@ -284,7 +333,12 @@ export function RoutePreview({
         <button
           className="primary"
           disabled={!loops.length && !changed}
-          onClick={() => apply({ ...plan, routing: pattern })}
+          onClick={() => {
+            let next = plan
+            for (const { row } of routes)
+              if (row.refreshed) next = withLock(next, row.group.id, row.refreshed)
+            apply({ ...next, routing: pattern })
+          }}
         >
           <Check size={16} />
           Show on plan

@@ -14,13 +14,28 @@ type Props = { plan: Plan; units: Units; choose: (plan: Plan) => void; back: () 
 type Comparison = ReturnType<typeof compare>
 const percent = (n: number) => Math.ceil(n * 10 - 1e-7) / 10 + '%'
 const pattern = (l: Layout) =>
-  l.routes.every((r) => r.pattern === 'spiral')
+  l.routes.every((r) => r.loops.every((loop) => (loop.pattern ?? r.pattern) === 'spiral'))
     ? 'Spiral'
-    : l.routes.every((r) => r.pattern === 'serpentine')
+    : l.routes.every((r) => r.loops.every((loop) => (loop.pattern ?? r.pattern) === 'serpentine'))
       ? 'Serpentine'
       : 'Mixed'
 function changes(plan: Plan, next: Plan, units: Units) {
   const changes: string[] = []
+  for (const [i, m] of (next.manifolds ?? []).entries()) {
+    const old = plan.manifolds?.find((v) => v.id === m.id)
+    if (old && (old.x !== m.x || old.y !== m.y)) {
+      const move = (d: number, a: string, b: string) =>
+        d ? length(Math.abs(d), units) + ' ' + (d < 0 ? a : b) : ''
+      changes.push(
+        'Move M' +
+          (i + 1) +
+          ' ' +
+          [move(m.x - old.x, 'left', 'right'), move(m.y - old.y, 'up', 'down')]
+            .filter(Boolean)
+            .join(' and '),
+      )
+    }
+  }
   for (const g of next.zones ?? []) {
     if (g.kind !== 'group') continue
     const old = plan.zones?.find((r) => r.id === g.id)
@@ -44,6 +59,7 @@ function changes(plan: Plan, next: Plan, units: Units) {
 export function OptimizePreview({ plan, units, choose, back }: Props) {
   const [target, setTarget] = useState(plan.optimization?.tolerance ?? 10)
   const [reshape, setReshape] = useState(true)
+  const [relocate, allowMoves] = useState(false)
   const [fill, setFill] = useState(false)
   const [result, setResult] = useState<Comparison>()
   const [error, setError] = useState('')
@@ -74,9 +90,9 @@ export function OptimizePreview({ plan, units, choose, back }: Props) {
       }
       worker.terminate()
     }
-    worker.postMessage({ plan, tolerance: target, reshape: reshape && canAdjust, fill })
+    worker.postMessage({ plan, tolerance: target, reshape: reshape && canAdjust, fill, relocate })
     return () => worker.terminate()
-  }, [plan, target, reshape, canAdjust, fill])
+  }, [plan, target, reshape, canAdjust, fill, relocate])
   const rows = result ? [result.current, ...result.alternatives] : []
   const active = rows[selected]
   const pickups = active?.routes.flatMap((r) => r.loops).reduce((n, l) => n + (l.pickups ?? 0), 0)
@@ -97,6 +113,12 @@ export function OptimizePreview({ plan, units, choose, back }: Props) {
           </select>
         </label>
       </div>
+      {plan.manifolds?.some((m) => !plan.zones?.some((g) => g.lock?.manifold === m.id)) && (
+        <label className="groupChoice">
+          <input type="checkbox" checked={relocate} onChange={(e) => allowMoves(e.target.checked)} />
+          Suggest manifold positions
+        </label>
+      )}
       {canAdjust && (
         <label className="groupChoice">
           <input type="checkbox" checked={reshape} onChange={(e) => setReshape(e.target.checked)} />

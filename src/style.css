@@ -1917,3 +1917,69 @@ aside {
   font-size: 12px;
   color: #116d64;
 }
+.routeItem .fixRun {
+  justify-content: center;
+  color: #537084;
+  padding: 0;
+  width: 30px;
+  min-height: 34px;
+  flex-shrink: 0;
+}
+.routeItem .fixRun[aria-pressed='true'] {
+  background: #def4ef;
+  color: #12675e;
+}
+.feedSettings {
+  margin: 8px 0 14px;
+}
+.feedSettings p {
+  margin-bottom: 10px;
+}
+
+.loopEditor .groupActions {
+  flex-wrap: wrap;
+}
+.library {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.library button:not(.primary) {
+  min-height: 38px;
+  background: #e6f3f0;
+  color: #0c665c;
+  padding: 8px 10px;
+}
+.libActions,
+.libRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0;
+}
+.libRow {
+  padding-top: 10px;
+  border-top: 1px solid #e6e9ed;
+}
+.libRow span {
+  flex: 1;
+  min-width: 0;
+}
+.libRow small {
+  display: block;
+  margin-top: 3px;
+  color: #626e7e;
+}
+.library details {
+  margin: 18px 0;
+}
+.library summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.library h3 {
+  font-size: 15px;
+  margin-top: 18px;
+}
+.library [role='alert'] {
+  color: #b63321;
+}

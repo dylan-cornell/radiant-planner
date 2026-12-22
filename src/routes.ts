@@ -1,3 +1,4 @@
+import { crowded, crowdMessage, inCorridor } from './feeds.ts'
 import { wallProblem, floorBands, routingGroup } from './setbacks.ts'
 import { balanceRows } from './balance.ts'
 import { overlaps } from './boiler.ts'
@@ -290,13 +291,17 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
         return (j ? k === 0 : k === path.length - 1) && distance(p, end) < 1e-6 ? end : p
       }),
     )
-    return loop(points, fixed, i, () => undefined, paths)
+    return {
+      ...loop(points, fixed, i, () => undefined, paths),
+      pattern: lock.runs[i].pattern ?? lock.pattern,
+    }
   })
 }
 
-export type Loop = ReturnType<typeof loop> & { pickups?: number }
+export type Loop = ReturnType<typeof loop> & { pickups?: number; pattern?: Pattern }
 export type Route = {
   feedConflict?: boolean
+  crowded?: boolean
   row: CircuitPlan
   pattern: Pattern
   loops: Loop[]
@@ -337,7 +342,7 @@ function disconnect(l: Loop, row: CircuitPlan) {
 
 // Rank measured circuits, including the two leads and end allowances. Validate
 // shifted fans against every pass and every other feed before accepting them.
-function rankFields(choices: Loop[][], row: CircuitPlan) {
+function rankFields(choices: Loop[][], row: CircuitPlan, onCrowded?: () => void) {
   const { goal, tolerance } = row.optimization ?? { goal: 'coverage', tolerance: 10 }
   const options = choices
     .filter((ls) => ls.length && !ls.some((l) => l.blocked))
@@ -358,6 +363,7 @@ function rankFields(choices: Loop[][], row: CircuitPlan) {
     })
     .sort((a, b) => Number(a.tight) - Number(b.tight) || a.excess - b.excess || a.cost - b.cost)
   for (const { loops } of options) {
+    if (loops.some((l) => inCorridor(row.manifold, l.points))) continue
     const paths: Point[][] = []
     let valid = true
     for (const l of loops)
@@ -372,7 +378,10 @@ function rankFields(choices: Loop[][], row: CircuitPlan) {
         }
         paths.push(path)
       }
-    if (valid) return loops
+    if (valid) {
+      if (!crowded(row.manifold, paths)) return loops
+      onCrowded?.()
+    }
   }
 }
 
@@ -419,10 +428,10 @@ function buildField(
 ) {
   const { group: g, count } = row
   if (g.lock) {
-    const loops = lockedLoops(row, g.lock)
+    const loops = lockedLoops(row, row.refreshed ?? g.lock)
     const size = loops.reduce((n, l) => n + l.points.length, 0)
     if (size > budget) throw Error('Preview is too large. Use wider spacing or a smaller plan.')
-    return { regular: true, pattern: g.lock.pattern, loops, size }
+    return { regular: true, pattern: row.refreshed?.pattern ?? g.lock.pattern, loops, size }
   }
   const blocked = zones.filter((r) => {
     const c = r.clearance ?? 0
@@ -465,7 +474,9 @@ function buildField(
     }))
     if (fits(adjusted)) choices.push(adjusted)
   }
-  const constrained = !!row.walls?.length
+  let spacingConflict = false
+  const constrained =
+    !!row.walls?.length || !!row.manifold?.feeds?.axis || !!row.manifold?.feeds?.spacing
   if (
     (!regular || constrained) &&
     (alongX || alongY) &&
@@ -483,10 +494,17 @@ function buildField(
     )
     const choices: Loop[][] = []
     const extent = partialRows && edges.cuts.length ? 4 : alongX !== alongY || regular ? 3 : 1.5
-    for (const step of shifts(extent))
+    const steps = row.manifold.feeds?.axis ? [0] : shifts(extent)
+    // One half-pass can move an entire bank of short takeoffs past the
+    // connection circle. Try finer offsets near the marker as well.
+    if (row.manifold.feeds?.spacing && steps.length > 1 && row.optimization)
+      steps.push(-1 / 6, 1 / 6, -1 / 3, 1 / 3)
+    for (const step of steps)
       for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, edges, originalGroup))
         consider(choices, runs, free)
-    const best = rankFields(choices, row)
+    const best = rankFields(choices, row, () => {
+      spacingConflict = true
+    })
     if (best)
       return {
         regular: true,
@@ -495,6 +513,11 @@ function buildField(
         size: best.reduce((n, l) => n + l.points.length, 0),
       }
   }
+  if (row.manifold?.feeds?.axis && spacingConflict) throw Error(crowdMessage)
+  if (row.manifold?.feeds?.axis)
+    throw Error(
+      'No clear route with this feed corridor. Adjust direction, width or offset, or choose Auto.',
+    )
   blocked.push(...mains)
   if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
   if (regular && count && row.manifold && !constrained) {
@@ -591,6 +614,7 @@ function buildField(
       }
     loops = rankFields(choices, row) ?? base
   }
+  if (spacingConflict && (!loops.length || loops.some((l) => l.blocked))) throw Error(crowdMessage)
   return {
     regular,
     pattern: regular ? pattern : 'serpentine',
@@ -690,6 +714,20 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
         feeds.push({ route, path })
       }
     }
+  }
+  for (const m of new Set(routes.map((r) => r.row.manifold))) {
+    if (!m?.feeds?.spacing) continue
+    const bank = routes.filter((r) => r.row.manifold?.id === m.id)
+    if (
+      crowded(
+        m,
+        bank.flatMap((r) => r.loops.flatMap((l) => l.leads)),
+      )
+    )
+      for (const r of bank) {
+        r.crowded = true
+        r.issues.push(crowdMessage)
+      }
   }
   for (const r of routes) {
     if (r.feedConflict)

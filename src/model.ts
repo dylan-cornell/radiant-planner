@@ -37,6 +37,7 @@ export type Plan = {
   installation?: Installation
   optimization?: Optimization
   requireContact?: boolean
+  colorLoops?: boolean
   routing?: Pattern
   name: string
   rooms: Room[]
@@ -197,6 +198,7 @@ export function readPlan(data: unknown): Plan {
   if (
     !p ||
     typeof p.name !== 'string' ||
+    (p.colorLoops !== undefined && typeof p.colorLoops !== 'boolean') ||
     (p.requireContact !== undefined && typeof p.requireContact !== 'boolean') ||
     (p.routing !== undefined && p.routing !== 'spiral' && p.routing !== 'serpentine') ||
     (p.boiler !== undefined && !validBoiler(p.boiler)) ||

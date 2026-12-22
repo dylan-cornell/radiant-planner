@@ -1,3 +1,4 @@
+import { validFeeds, type FeedRules } from './feeds.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
 import { nearWall, validDistance, wallRules, setbackSummary, type Setbacks } from './setbacks.ts'
@@ -34,6 +35,7 @@ type PanelProps = {
   add: () => void
   remove: () => void
   notify: (message: string) => void
+  setColors: (v: boolean) => void
   setContact: (v: boolean) => void
   setWalls: (wallSetbacks: Setbacks | undefined, rooms: Room[]) => void
   setDefaults: (p: Pex) => void
@@ -164,7 +166,7 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
       >
         <span className="zoneDot" style={{ background: color(group) }} />
         <span>
-          {group.lock && 'Locked · '}
+          {group.lock?.fixed ? group.lock.fixed.length + ' locked · ' : group.lock && 'Locked · '}
           {group.name}
           <small>
             {row.contactError ? (
@@ -439,6 +441,68 @@ function BoilerPanel({ plan, schedule, placeBoiler, changeBoiler, units, notify 
     </section>
   )
 }
+function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
+  const r = m.feeds ?? {}
+  const factor = props.units === 'ft' ? 1 : 25.4
+  function change(next: FeedRules) {
+    if (!validFeeds(next))
+      return props.notify(
+        'Check feed dimensions. Spacing can be up to 48 in, connection radius 120 in and corridor dimensions 1,200 in or equivalent.',
+      )
+    props.change({ ...m, feeds: next })
+  }
+  function input(key: 'spacing' | 'radius' | 'width' | 'offset', name: string, initial = 0) {
+    return (
+      <Value
+        numeric={key !== 'offset'}
+        label={name + (factor === 1 ? ' (in)' : ' (mm)')}
+        value={String(+((r[key] ?? initial) * factor).toFixed(3))}
+        apply={(s) => change({ ...r, [key]: s ? +s.replace(',', '.') / factor : undefined })}
+      />
+    )
+  }
+  return (
+    <details className="feedSettings">
+      <summary>
+        Feed spacing &amp; corridor
+        <ChevronDown size={16} />
+      </summary>
+      <div className="pexFields">
+        {input('spacing', 'Min. centers')}
+        {input('radius', 'Connection radius', 12)}
+      </div>
+      <p>
+        Minimum between feed centerlines on this manifold outside the dashed circle. Enter the required
+        pitch for your tubing. Zero disables the spacing check. All connections converge at the marker.
+        Verify the takeoffs on site.
+      </p>
+      <label>
+        Corridor direction
+        <select
+          value={r.axis ?? ''}
+          onChange={(e) => change({ ...r, axis: (e.target.value || undefined) as FeedRules['axis'] })}
+        >
+          <option value="">Automatic</option>
+          <option value="x">Horizontal</option>
+          <option value="y">Vertical</option>
+        </select>
+      </label>
+      {r.axis && (
+        <>
+          <div className="pexFields">
+            {input('width', 'Reserved width')}
+            {input('offset', 'Center offset')}
+          </div>
+          <p>
+            Keep floor runs out of the blue strip across this group. Positive offsets move the strip{' '}
+            {r.axis === 'x' ? 'down' : 'right'} from the manifold. Feeds can extend beyond the strip.
+          </p>
+        </>
+      )}
+    </details>
+  )
+}
+
 function WallSettings({ plan, units, setWalls, notify }: PanelProps) {
   const [id, select] = useState('')
   const [index, choose] = useState(0)
@@ -660,6 +724,14 @@ export function PipingPanel(props: PanelProps) {
         {!ms.length && (
           <p>Choose Place, then tap the plan to position a manifold. Drag it to move it.</p>
         )}
+        <label className="groupChoice contactRule">
+          <input
+            type="checkbox"
+            checked={!!plan.colorLoops}
+            onChange={(e) => props.setColors(e.target.checked)}
+          />
+          Color loops individually
+        </label>
         {ms.length > 0 && (
           <>
             <label className="groupChoice contactRule">
@@ -724,6 +796,7 @@ export function PipingPanel(props: PanelProps) {
                 </button>
               ))}
             </div>
+            <FeedSettings m={m} props={props} />
             <div className="bankActions">
               <button title="Rotate manifold" onClick={() => change({ ...m, vertical: !m.vertical })}>
                 <RotateCw size={16} />

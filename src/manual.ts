@@ -1,3 +1,4 @@
+import { crowded, crowdMessage, inCorridor } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
 import { lockedLoops } from './routes.ts'
@@ -7,13 +8,14 @@ import { pathInside, requiresContact } from './connections.ts'
 import { connectionRegion } from './geometry.ts'
 import { crossesFloor, feedConflict, intersects } from './crossings.ts'
 
-export type RunPath = { points: Point[]; leads: Point[][] }
+export type RunPath = { pattern?: Pattern; points: Point[]; leads: Point[][] }
 export type RouteLock = {
   pattern: Pattern
   spacing: number
   manifold?: string
   ports: number[]
   runs: RunPath[]
+  fixed?: number[]
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -23,7 +25,9 @@ export function snapshot(route: Route): RouteLock {
     spacing: route.row.group.lock?.spacing ?? route.row.pex.spacing,
     manifold: route.row.manifold?.id,
     ports: route.loops.map((l) => l.port ?? 0),
-    runs: route.loops.map(({ points, leads }) => ({ points, leads })),
+    runs: route.loops.map(({ points, leads, pattern }) =>
+      pattern && pattern !== route.pattern ? { points, leads, pattern } : { points, leads },
+    ),
   }
 }
 
@@ -43,6 +47,12 @@ export function validLock(lock: RouteLock) {
     !Array.isArray(lock.runs) ||
     !lock.runs.length ||
     lock.runs.length > 48 ||
+    (lock.fixed !== undefined &&
+      (!Array.isArray(lock.fixed) ||
+        !lock.fixed.length ||
+        lock.fixed.length >= lock.runs.length ||
+        new Set(lock.fixed).size !== lock.fixed.length ||
+        !lock.fixed.every((i) => Number.isInteger(i) && i >= 0 && i < lock.runs.length))) ||
     !Array.isArray(lock.ports) ||
     lock.ports.length !== lock.runs.length ||
     !lock.ports.every((n) => (lock.manifold ? Number.isInteger(n) && n >= 1 && n <= 48 : n === 0)) ||
@@ -62,6 +72,7 @@ export function validLock(lock: RouteLock) {
   return lock.runs.every(
     (r) =>
       r &&
+      (r.pattern === undefined || r.pattern === 'serpentine' || r.pattern === 'spiral') &&
       path(r.points) &&
       Array.isArray(r.leads) &&
       r.leads.length === (lock.manifold ? 2 : 0) &&
@@ -89,7 +100,7 @@ export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
   const leads = run.leads.map((ps, i) =>
     ps.map((p, j) => (i === 0 && j === ps.length - 1 ? path[0] : i === 1 && !j ? path.at(-1)! : p)),
   )
-  return { points: path, leads }
+  return { ...run, points: path, leads }
 }
 
 type Edge = [Point, Point]
@@ -116,6 +127,15 @@ function pathProblem(ps: Point[], floor: boolean) {
 export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
   const m = plan.manifolds?.find((m) => m.id === lock.manifold)
   if (lock.manifold && !m) return 'The locked manifold was removed.'
+  if (loops.some((l) => inCorridor(m, l.points)))
+    return 'Floor passes cannot enter the reserved feed corridor.'
+  if (
+    crowded(
+      m,
+      loops.flatMap((l) => l.leads),
+    )
+  )
+    return crowdMessage
   const wallError = wallProblem(wallRules(plan), loops)
   if (wallError) return wallError
   const zones = [...(plan.zones ?? []), ...reserved(plan)]
@@ -183,6 +203,18 @@ export function review(plan: Plan, routes: Route[], route: Route, lock: RouteLoc
   const loops = lockedLoops(row, lock)
   const error = lockProblem(plan, row.group, lock, loops)
   if (error) return { error, loops }
+  if (
+    crowded(
+      row.manifold,
+      [
+        ...loops,
+        ...routes
+          .filter((r) => r !== route && r.row.manifold?.id === row.manifold?.id)
+          .flatMap((r) => r.loops),
+      ].flatMap((l) => l.leads),
+    )
+  )
+    return { error: crowdMessage, loops }
   const others = routes.filter((r) => r !== route).flatMap((r) => r.loops)
   const feeds = loops.flatMap((l) => l.leads.map((p, i) => (i ? p.slice().reverse() : p)))
   for (const l of others) {

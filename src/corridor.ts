@@ -93,13 +93,23 @@ export function* corridors(
     x: Math.max(g.x, Math.min(marker.x, g.x + g.w)),
     y: Math.max(g.y, Math.min(marker.y, g.y + g.h)),
   }
+  const rules = m.feeds
   const { cuts, alongX, alongY } = edges
   for (const swap of [!m.vertical, m.vertical]) {
+    if (rules?.axis) {
+      if (swap !== (rules.axis === 'x') || shift !== 0) continue
+      shift = (rules.offset ?? 0) + (swap ? marker.y - m.y : marker.x - m.x)
+    }
     if (!(swap ? alongY : alongX)) continue
     // Slide the lane axis while leaving the manifold and exterior walls fixed.
     const left = (swap ? m.y - g.y : m.x - g.x) + shift
     const right = (swap ? g.h : g.w) - left
-    if (shift && (count === 1 || Math.min(left, right) < 1.5 * s)) continue
+    if (
+      rules?.axis
+        ? Math.min(left, right) < 0
+        : shift && (count === 1 || Math.min(left, right) < 1.5 * s)
+    )
+      continue
 
     const world = (x: number, y: number) => ({
       x: m.x + (swap ? y : x + shift),
@@ -167,7 +177,7 @@ export function* corridors(
       // Peel the nearest feeds off first. The farthest pipes stay closest
       // to the corridor axis, so a turn never cuts through a longer feed.
       const lanes = new Map<number, Point[]>()
-      const pitch = Math.min(2.5, s / 2)
+      const pitch = rules?.spacing || Math.min(2.5, s / 2)
       const offsets = new Map<number, number>()
       const targets = strips.flatMap(({ y, next }) => [y, next])
       for (const sign of [-1, 1]) {
@@ -202,7 +212,7 @@ export function* corridors(
       for (const { rows, depth, sign, y, next } of strips) {
         // Only reserve lanes that actually pass this strip.
         const last = y + sign * depth
-        let inset = s / 2
+        let inset = Math.max(s / 2, rules?.axis ? (rules.width ?? 0) / 2 : 0)
         for (const o of obstacles)
           if (o.y < Math.max(y, last) + s / 2 && o.end > Math.min(y, last) - s / 2)
             inset = Math.max(inset, o.far + s / 2)
@@ -349,7 +359,7 @@ export function perimeterRuns(
   const left = ends.filter((p) => p.x < s)
   const right = ends.filter((p) => p.x > width - s)
   if (left.length + right.length !== ends.length) return
-  const pitch = Math.min(2.5, s / 2)
+  const pitch = m.feeds?.spacing || Math.min(2.5, s / 2)
   const nearInset = Math.max(s / 2, (left.length + 1) * pitch)
   const farInset = Math.max(s / 2, (right.length + 1) * pitch)
   if (nearInset + farInset + 2 * s >= width) return

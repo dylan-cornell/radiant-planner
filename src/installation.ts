@@ -142,7 +142,7 @@ export function installation(
     ])
     const installed = records.get(id)
     const coil = installed?.coil ?? report.assignments.get(r.number)
-    const blocked = !r.connected || loop.over || loop.tight || !!route.feedConflict
+    const blocked = !r.connected || loop.over || loop.tight || !!route.feedConflict || !!route.crowded
     return {
       ...r,
       loop,

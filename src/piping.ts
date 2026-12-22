@@ -1,14 +1,21 @@
+import { validFeeds, type FeedRules } from './feeds.ts'
 import { wallRules, nearWall, floorBands, type Wall } from './setbacks.ts'
 import { boilerLines, reserved, type Mains } from './boiler.ts'
 import { coverage } from './geometry.ts'
 import type { Plan, Room, Point, Units } from './model.ts'
-import { lockProblem } from './manual.ts'
+import { lockProblem, validLock } from './manual.ts'
 import { field, lockedLoops, maxPorts } from './routes.ts'
 import { connectionPlanner, requiresContact, touches } from './connections.ts'
 import type { Planner } from './connections.ts'
 export { maxPorts }
 
-export type Manifold = Point & { id: string; name: string; ports: number; vertical: boolean }
+export type Manifold = Point & {
+  feeds?: FeedRules
+  id: string
+  name: string
+  ports: number
+  vertical: boolean
+}
 export type Pex = { size: string; spacing: number; limit: number; allowance: number; radius?: number }
 // Undefined target means automatic. Null deliberately leaves a group unassigned.
 // A zero in pins lets the allocator pick that loop's port.
@@ -46,6 +53,7 @@ export function validPiping(plan: Plan, shapes: Room[]) {
         typeof m.name === 'string' &&
         typeof m.id === 'string' &&
         !!m.id &&
+        validFeeds(m.feeds) &&
         Number.isInteger(m.ports) &&
         m.ports >= 1 &&
         m.ports <= maxPorts &&
@@ -93,6 +101,8 @@ export function estimate(net: number, pex: Pex, distance: number) {
 type Port = { group: Room; loop: number }
 export type CircuitPlan = ReturnType<typeof estimate> & {
   group: Room
+  colorLoops?: boolean
+  refreshed?: Room['lock']
   walls?: Wall[]
   reserved?: Room[]
   pex: Pex
@@ -201,6 +211,7 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
       const pex = group.assignment?.pex ?? plan.pex ?? defaults
       return {
         group,
+        colorLoops: plan.colorLoops,
         pex,
         walls: wallRules(plan),
         reserved: reserved(plan),
@@ -230,7 +241,44 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     const lock = row.group.lock
     if (!lock) continue
     const manifold = ms.find((m) => m.id === lock.manifold)
-    const loops = lockedLoops(row, lock)
+    // Preserve the port schedule and locked geometries. Rebuild open
+    // strips and accept the combination only after a full group review.
+    let loops = lockedLoops(row, lock)
+    let retained = false
+    if (lock.fixed) {
+      retained = true
+      try {
+        const trial = {
+          ...row,
+          manifold,
+          pex: { ...row.pex, spacing: lock.spacing },
+          group: { ...row.group, lock: undefined },
+          count: lock.runs.length,
+          ports: lock.ports,
+        }
+        const candidate = field(trial, plan.zones ?? [], plan.routing ?? lock.pattern, connect)
+        if (candidate.loops.length === loops.length) {
+          const runs = candidate.loops.map(({ points, leads }, i) =>
+            lock.fixed!.includes(i)
+              ? { ...lock.runs[i], pattern: lock.runs[i].pattern ?? lock.pattern }
+              : { points, leads },
+          )
+          const mixed = { ...lock, runs, pattern: candidate.pattern }
+          const fresh = lockedLoops(row, mixed)
+          if (
+            validLock(mixed) &&
+            !fresh.some((l) => l.over || l.tight || l.blocked) &&
+            !lockProblem(plan, row.group, mixed, fresh)
+          ) {
+            row.refreshed = mixed
+            loops = fresh
+            retained = false
+          }
+        }
+      } catch {
+        /* The original snapshot must still pass the checks below. */
+      }
+    }
     const bank = manifold && banks.get(manifold.id)
     const issue =
       lockProblem(plan, row.group, lock, loops) ||
@@ -252,6 +300,10 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     row.leads = (row.total - row.floor) / row.count
     if (bank) row.ports.forEach((n, i) => (bank[n - 1] = { group: row.group, loop: i }))
     const warnings = []
+    if (retained)
+      warnings.push(
+        'Could not fit new runs around the locked loops. Keeping the last layout for this group.',
+      )
     if (!manifold) warnings.push('Locked floor only. Unlock to connect a manifold.')
     if (Math.abs(lock.spacing - row.pex.spacing) > 1e-6)
       warnings.push('Spacing changed. Locked runs retain their original spacing.')

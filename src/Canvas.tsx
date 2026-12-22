@@ -620,6 +620,15 @@ function ManifoldLayer({
             <title>
               {m.name} · {bank.filter(Boolean).length}/{m.ports} ports
             </title>
+            {m.feeds?.spacing && focus ? (
+              <circle
+                r={(m.feeds.radius ?? 12) * c.s}
+                fill="#ed58270c"
+                stroke="#c5571c"
+                strokeDasharray="5 4"
+                pointerEvents="none"
+              />
+            ) : null}
             <g transform={m.vertical ? 'rotate(90)' : undefined}>
               <rect x={-size / 2 - 6} width={size + 12} y="-20" height="40" fill="transparent" />
               <rect

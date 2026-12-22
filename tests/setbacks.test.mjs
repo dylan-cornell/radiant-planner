@@ -208,6 +208,9 @@ test('shop with two keep-outs keeps supply, return and balanced floor passes at 
     wallSetbacks: { exterior: 6, feeds: 6 },
     optimization: { goal: 'balance', tolerance: 10, partialRows: true },
   }
+  const [spaced] = verified({ ...p, manifolds: [{ ...m, x: 60, feeds: { spacing: 1, radius: 12 } }] })
+  assert.equal(spaced.crowded, undefined)
+  assert.ok(spaced.loops.length >= 10)
   for (const exterior of [6, 0]) {
     const [r] = verified({ ...p, wallSetbacks: { exterior, feeds: 6 } })
     for (const l of r.loops) {

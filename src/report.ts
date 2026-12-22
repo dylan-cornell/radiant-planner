@@ -110,7 +110,7 @@ export function takeoff(
     if (loops.some((l) => !l.port || l.blocked || l.leads.length !== 2) && !issues.length)
       issues.push('Incomplete connections.')
     if (issues.length) warnings.push(group.name + ' · ' + issues.join(' '))
-    return loops.map((l) => {
+    return loops.map((l, index) => {
       const connected = !!bank && !!l.port && !l.blocked && l.leads.length === 2
       if (bank && connected) bank.connected++
       const status =
@@ -127,6 +127,7 @@ export function takeoff(
           l.over ? 'Over limit' : '',
           l.tight ? 'Tight bend' : '',
           route.feedConflict ? 'Feed conflict' : '',
+          route.crowded ? 'Feed spacing' : '',
         ]
           .filter(Boolean)
           .join(' · ') || (issues.length ? 'Review' : 'Connected')
@@ -136,7 +137,8 @@ export function takeoff(
         bank,
         port: l.port,
         pex,
-        pattern: route.pattern,
+        locked: !!group.lock && (!group.lock.fixed || group.lock.fixed.includes(index)),
+        pattern: l.pattern ?? route.pattern,
         connected,
         status,
         spacing: group.lock?.spacing ?? pex.spacing,
@@ -260,7 +262,7 @@ export function scheduleCSV(report: Takeoff) {
       r.bank?.name,
       r.port || '',
       r.pattern,
-      r.group.lock ? 'Yes' : 'No',
+      r.locked ? 'Yes' : 'No',
       r.pex.size,
       smallLength(r.spacing, units),
       len(r.floor),
