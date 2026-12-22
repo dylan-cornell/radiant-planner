@@ -4,7 +4,26 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.1.0 · Adjustable loop boundaries and routing around islands**
+**v1.2.0 · Room heat loss, slab spacing, circuit flows and circulator sizing**
+
+## Heat & flow
+
+1. Draw the rooms and exterior doors and windows. Open **Heat & flow** in the side panel or **Export → Heat & flow** on a phone. You can estimate room loads before creating any routes.
+2. Start with **Settings**. The initial climate, construction, temperatures and pipe dimensions are examples. Enter your winter design temperature, desired indoor temperature, circuit supply and return temperatures, air changes, insulation data, slab construction and floor finish limit. Enter assembly U-values for walls, glazing, doors and ceilings, an F-factor for the slab perimeter and a resistance for the finish.
+3. Open **Room loads → Loss breakdown & room inputs** for each room. Blank fields inherit project settings and geometry. A known **Design load** in Btu/h or W replaces the calculated load in all downstream estimates. Clear it to restore the calculation. The calculated breakdown stays available for comparison.
+4. Compare the suggested pitch with each room’s current spacing. To apply a change, edit **Piping** and regenerate the affected routes. For groups spanning rooms, check each room’s requirement. Spacing suggestions leave the geometry, locks and assignments intact.
+5. Choose **Routes → Show on plan**. Reopen **Heat & flow → Flow & pump** to see target flows per port, circuit losses, branch losses and the estimated circulator duty point. Review every warning. Unassigned demand, missing runs, invalid temperature differences and connection conflicts can block the pump schedule.
+6. Enter the **combined** length of any undrawn common supply and return, the actual inside diameters, a fittings allowance and the pressure losses of equipment expressed as head at design flow. The initial equipment allowance is zero. Check the selected pump curve at the displayed flow and head. Use the flow meters to balance the loops and recheck all readings after adjustment. Balance head is the difference from the highest-loss path. Convert it to valve settings using manufacturer data.
+7. **Save & close** stores inputs with the project. Reopening the tool recalculates from the current layout. **CSV** and **Print / PDF** include all three sections, including current edits. Offline access and project files work with the new inputs.
+
+### Calculation scope
+
+These are preliminary estimates for water in a homogeneous heated slab. Use a qualified design calculation and product data for final sizing. Check actual tubing coverage, maximum local floor temperatures, bend radii, flow meter range, circuit velocity, equipment losses, pump curves and operating conditions with zones closed. Glycol, multiple water temperatures, joist systems, detailed ground heat transfer, solar and internal gains, warm-up and controls are outside this model.
+
+- **Room load** adds the U × area × indoor–outdoor temperature difference for opaque walls, exposed openings and ceiling, plus slab F × exposed perimeter × temperature difference and air exchange. Air loss uses room volume × ACH / 3,600 with 1.2 kg/m³ and 1,005 J/(kg·K). Shared wall sections are excluded. Keep-outs, clearances and reserved boiler paths reduce usable heating area while the full room still contributes volume and ceiling area.
+- **Slab output** uses the logarithmic mean water-to-air difference divided by the estimated resistance of the pipe, slab, floor covering and surface film. For spacing s, tube radius r, center depth d and slab conductivity k in SI, the periodic line-source approximation is `s / (2πk) × ln[s / (πr) × sinh(2πd / s)]`. The tube wall adds `s × ln(OD / ID) / (2π × 0.4)`. The room-side coefficient is 10 W/(m²·K). The screen checks the widest of 12, 10, 9, 8, 6 or 4 in, or 300, 250, 200, 150 or 100 mm, meeting demand within the mean surface limit. This assumes uniform coverage over the grouped area or, before grouping, the usable floor. Verify the result against the manufacturer’s output tables and check gaps on the plan.
+- **Circuit flow** splits demand by net group area in each room, then by each loop’s floor centerline length inside that room. Flow in m³/s equals watts divided by water density, 4,180 J/(kg·K) and the supply–return difference in kelvins. Leads and both end allowances contribute to friction only. A capacity shortfall flags the room while the flow calculation still uses the full design load.
+- **Circulator** uses Darcy–Weisbach loss with water properties at mean temperature, 1.5 μm roughness, 64/Re for laminar flow, Swamee–Jain for turbulent flow and interpolation between Reynolds numbers 2,300 and 4,000. The fittings percentage increases equivalent length. Each boiler branch pair carries the corresponding manifold flow. The shared pipe carries total flow. With all loops open, required head is the highest combined loop and branch loss plus shared pipe and equipment head. Parallel loop heads are never added together.
 
 ## Adjusting loop boundaries
 
@@ -184,7 +203,8 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 2. Draw custom heating groups and place one or more manifolds. Assign groups manually or let the planner suggest connections.
 3. Set PEX size, spacing, bend radius and maximum circuit length. Draw optional loop boundaries and supply and return corridors.
 4. Generate routes, inspect each loop and lock sections before making further adjustments.
-5. Export installation drawings, a loop schedule and a material list.
+5. Review room loads, spacing and the manifold flow targets. Check the pump curve and equipment losses.
+6. Export installation drawings, a loop schedule, the heating report and a material list.
 
 ## Roadmap
 
@@ -201,7 +221,8 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 | 0.9 | Installation guides, wall offsets, field sheets, coil tracking and pressure records |
 | 1.0 | Project library, offline use, individual locks, adjustable feed corridors, manifold position suggestions, loop colors and DXF |
 | 1.1 | Adjustable dividers, partial-row controls, pair balancing and routes behind islands |
-| Next | Heat loss, flow rates, pressure drop and pump sizing, scaled PDF tracing and cost estimates |
+| 1.2 | Room heat loss, suggested spacing, flow and pressure estimates, balancing and circulator duty point |
+| Next | Scaled PDF tracing and cost estimates |
 
 ## Design priorities
 

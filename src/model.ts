@@ -1,3 +1,4 @@
+import { validHeat, type HeatSettings } from './heatSettings.ts'
 import { validSetbacks, type Setbacks, type Override } from './setbacks.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import { validLog } from './installation.ts'
@@ -32,6 +33,7 @@ export type Optimization = {
   partialRows?: boolean
 }
 export type Plan = {
+  heat?: HeatSettings
   wallSetbacks?: Setbacks
   boiler?: Boiler
   installation?: Installation
@@ -198,6 +200,7 @@ export function readPlan(data: unknown): Plan {
   if (
     !p ||
     typeof p.name !== 'string' ||
+    (p.heat !== undefined && !validHeat(p.heat)) ||
     (p.colorLoops !== undefined && typeof p.colorLoops !== 'boolean') ||
     (p.requireContact !== undefined && typeof p.requireContact !== 'boolean') ||
     (p.routing !== undefined && p.routing !== 'spiral' && p.routing !== 'serpentine') ||

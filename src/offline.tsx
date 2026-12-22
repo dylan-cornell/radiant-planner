@@ -37,7 +37,7 @@ export function OfflineStatus() {
   }, [])
   return (
     <>
-      <h3>{status} · v1.1.0</h3>
+      <h3>{status} · v1.2.0</h3>
       {!matchMedia('(display-mode: standalone)').matches &&
         (install ? (
           <button

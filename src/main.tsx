@@ -1,3 +1,4 @@
+import { HeatDesign } from './HeatDesign.tsx'
 import { drawing } from './dxf.ts'
 import { Library } from './Library.tsx'
 import { listProjects, recover, newProject, saveProject, revised, type Project } from './projects.ts'
@@ -15,6 +16,7 @@ import { containsPoint, color, coverage, footprint, perimeter, palette, typeName
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  Thermometer,
   ClipboardCheck,
   Flame,
   SlidersVertical,
@@ -296,7 +298,12 @@ function App({ start }: { start: Project }) {
     }
   }, [units])
   useEffect(() => {
-    if (modal && modal !== 'Print & materials' && modal !== 'Installation mode')
+    if (
+      modal &&
+      modal !== 'Print & materials' &&
+      modal !== 'Installation mode' &&
+      modal !== 'Heating design'
+    )
       dialog.current?.showModal()
     else dialog.current?.close()
   }, [modal])
@@ -431,6 +438,10 @@ function App({ start }: { start: Project }) {
       Auto-generate groups
     </button>
   )
+  function openDesign() {
+    setMenu('')
+    setModal('Heating design')
+  }
   function install() {
     setMenu('')
     setModal('Installation mode')
@@ -508,7 +519,9 @@ function App({ start }: { start: Project }) {
   return (
     <div
       className="app"
-      inert={modal === 'Print & materials' || modal === 'Installation mode'}
+      inert={
+        modal === 'Print & materials' || modal === 'Installation mode' || modal === 'Heating design'
+      }
       onPointerDown={(e) => {
         if (!(e.target as Element).closest('.menuWrap')) setMenu('')
       }}
@@ -653,6 +666,10 @@ function App({ start }: { start: Project }) {
                 <Printer />
                 Print &amp; materials
               </button>
+              <button onClick={openDesign} disabled={!plan.rooms.length}>
+                <Thermometer />
+                Heat &amp; flow
+              </button>
               <button onClick={install} disabled={!circuits.groups.length && !plan.installation}>
                 <ClipboardCheck />
                 Installation mode
@@ -768,7 +785,13 @@ function App({ start }: { start: Project }) {
               {autoButton()}
               {routeButton}
             </div>
-            {installButton}
+            <div className="designActions">
+              <button className="installButton" disabled={!plan.rooms.length} onClick={openDesign}>
+                <Thermometer size={16} />
+                Heat &amp; flow
+              </button>
+              {installButton}
+            </div>
           </div>
           {piping ? (
             <PipingPanel
@@ -1090,6 +1113,16 @@ function App({ start }: { start: Project }) {
           {message}
         </div>
       )}
+      {modal === 'Heating design' && (
+        <HeatDesign
+          plan={plan}
+          units={units}
+          routes={routes}
+          close={() => setModal('')}
+          save={(heat) => commit({ ...plan, heat })}
+          download={saveFile}
+        />
+      )}
       {modal === 'Installation mode' && (
         <Install
           plan={plan}
@@ -1194,6 +1227,11 @@ function App({ start }: { start: Project }) {
               <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a
               tapped polygon. Switch between Floor plan and Heating in the side panel to edit each
               layer. Keep-outs and extra clearance reduce available area. Group labels show net area.
+            </p>
+            <p>
+              <strong>Heat &amp; flow</strong> in the side panel or Export menu estimates room loads and
+              slab spacing. Review Settings first. Choose Show on plan in Routes to see flow targets by
+              port and the estimated circulator duty point.
             </p>
             <p>
               Use Boiler (T) to place one boiler on the slab or a wall. In Piping, set main pipe spacing

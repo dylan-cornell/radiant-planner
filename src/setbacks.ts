@@ -43,12 +43,13 @@ export function validSetbacks(plan: Plan) {
 // can leave part of the same drawn edge exposed to the exterior.
 const eps = 1e-7
 const cache = new WeakMap<Plan, Wall[]>()
-export function wallRules(plan: Plan) {
+export function wallRules(plan: Plan, exterior?: (r: Room, a: Point, b: Point) => void) {
   const known = cache.get(plan)
-  if (known) return known
+  if (known && !exterior) return known
   const rules: Wall[] = []
   const settings = plan.wallSetbacks ?? {}
   if (
+    exterior ||
     settings.exterior ||
     settings.interior ||
     settings.feeds ||
@@ -90,6 +91,7 @@ export function wallRules(plan: Plan) {
           }
         function add(start: number, end: number, interior: boolean, other?: Override) {
           if (end - start <= eps) return
+          if (!interior) exterior?.(r, at(start), at(end))
           // One explicit value replaces the default on both faces. If two
           // overrides disagree the more restrictive one wins.
           const floor =
@@ -112,7 +114,7 @@ export function wallRules(plan: Plan) {
       }
     }
   }
-  cache.set(plan, rules)
+  if (!exterior) cache.set(plan, rules)
   return rules
 }
 

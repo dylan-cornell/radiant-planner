@@ -104,6 +104,12 @@ export function clearPoint(p: Point, zones: Room[]) {
 export function clearancePaths(r: Room) {
   return offset(r).map((p) => p.map((q) => ({ x: q.X / scale, y: q.Y / scale })))
 }
+// Calculate only the heated part of a room, even when one group spans
+// several rooms and keep-out clearances overlap.
+export function heatedIntersection(room: Room, group: Room, blocked: Room[]) {
+  const area = clip([path(room)], [path(group)], C.ClipType.ctIntersection)
+  return pathArea(blocked.length ? clip(area, blocked.flatMap(offset)) : area)
+}
 export function coverage(shapes: Room[]) {
   const blocked = shapes.filter((r) => r.kind === 'keepout').flatMap(offset)
   const usable = new Map<string, number>()
