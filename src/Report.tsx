@@ -1,3 +1,4 @@
+import { setbackSummary } from './setbacks.ts'
 import { stockLength } from './installation.ts'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -298,6 +299,7 @@ function Materials({ data, routed }: { data: Takeoff; routed: boolean }) {
 }
 
 export function Report({ plan, units, schedule, routes, close, openRoutes, download }: Props) {
+  const wallSummary = setbackSummary(plan, units)
   const [tab, setTab] = useState(0)
   const [details, setDetails] = useState(false)
   const [only, setOnly] = useState(false)
@@ -539,6 +541,7 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
                       {review && <strong className="attention">Review required</strong>}
                     </div>
                     <p>
+                      {wallSummary && <>Wall minimums · {wallSummary}. </>}
                       Use labeled dimensions. Drawing fits the sheet. Verify spacing, bends, connections
                       and limits before installation.
                     </p>

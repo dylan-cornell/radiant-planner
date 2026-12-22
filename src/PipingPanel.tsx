@@ -1,18 +1,22 @@
 import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
-import { useEffect, useRef } from 'react'
+import { nearWall, validDistance, wallRules, setbackSummary, type Setbacks } from './setbacks.ts'
+import { length } from './model.ts'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRightLeft,
   ChevronDown,
   Plus,
   Printer,
   RotateCw,
+  RotateCcw,
+  Ruler,
   SlidersHorizontal,
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
 import { requiresContact, touches } from './connections.ts'
-import { color } from './geometry.ts'
+import { color, vertices } from './geometry.ts'
 import { defaults, pipeLength, sizes, validPex, maxPorts } from './piping.ts'
 import type { Assignment, CircuitPlan, Manifold, Pex, Schedule } from './piping.ts'
 import type { Plan, Room, Units } from './model.ts'
@@ -31,6 +35,7 @@ type PanelProps = {
   remove: () => void
   notify: (message: string) => void
   setContact: (v: boolean) => void
+  setWalls: (wallSetbacks: Setbacks | undefined, rooms: Room[]) => void
   setDefaults: (p: Pex) => void
   change: (m: Manifold) => void
   assign: (group: Room, data: Assignment) => void
@@ -41,17 +46,20 @@ function Value({
   label,
   apply,
   numeric = false,
+  placeholder,
 }: {
   value: string
   label: string
   apply: (s: string) => void
   numeric?: boolean
+  placeholder?: string
 }) {
   return (
     <label>
       {label}
       <input
         key={value}
+        placeholder={placeholder}
         maxLength={48}
         inputMode={numeric ? 'decimal' : 'text'}
         defaultValue={value}
@@ -431,6 +439,190 @@ function BoilerPanel({ plan, schedule, placeBoiler, changeBoiler, units, notify 
     </section>
   )
 }
+function WallSettings({ plan, units, setWalls, notify }: PanelProps) {
+  const [id, select] = useState('')
+  const [index, choose] = useState(0)
+  const room = plan.rooms.find((r) => r.id === id) ?? plan.rooms[0]
+  const pts = room ? vertices(room) : []
+  const edge = index < pts.length ? index : 0
+  const settings = plan.wallSetbacks ?? {}
+  const overrides = room?.wallOverrides ?? []
+  const selected = overrides.find((o) => o.edge === edge)
+  const factor = units === 'ft' ? 1 : 25.4
+  const unit = units === 'ft' ? 'in' : 'mm'
+  const count = plan.rooms.reduce((n, r) => n + (r.wallOverrides?.length ?? 0), 0)
+  const summary = setbackSummary(plan, units)
+  const conflict = (plan.manifolds ?? []).filter((m) => nearWall(m, wallRules(plan)))
+  function format(n?: number) {
+    return n === undefined ? '' : String(+(n * factor).toFixed(4))
+  }
+  function field(
+    label: string,
+    n: number | undefined,
+    apply: (v: number | undefined) => void,
+    placeholder = 'Auto',
+  ) {
+    return (
+      <Value
+        label={label + ' (' + unit + ')'}
+        numeric
+        value={format(n)}
+        placeholder={placeholder}
+        apply={(s) => {
+          const value = s ? Number(s.replace(',', '.')) / factor : undefined
+          if (!validDistance(value))
+            return notify(
+              'Enter 0–' + format(1200) + ' ' + unit + ' or clear the field to restore the default.',
+            )
+          apply(value)
+        }}
+      />
+    )
+  }
+  function change(key: keyof Setbacks, value?: number) {
+    const next = { ...settings, [key]: value }
+    setWalls(Object.values(next).some((v) => v !== undefined) ? next : undefined, plan.rooms)
+  }
+  function override(key: 'floor' | 'feeds', value?: number) {
+    const next = { ...selected, edge, [key]: value }
+    const list = overrides.filter((o) => o.edge !== edge)
+    if (next.floor !== undefined || next.feeds !== undefined) list.push(next)
+    setWalls(
+      plan.wallSetbacks,
+      plan.rooms.map((r) => (r === room ? { ...r, wallOverrides: list.length ? list : undefined } : r)),
+    )
+  }
+  const padding = room ? Math.max(room.w, room.h) * 0.09 : 0
+  const name = (i: number) => (room.points ? 'Edge ' + (i + 1) : ['Top', 'Right', 'Bottom', 'Left'][i])
+  return (
+    <section className="wallSettings">
+      <details className="defaults">
+        <summary>
+          <Ruler size={16} />
+          Wall setbacks
+          <ChevronDown size={16} />
+        </summary>
+        <p>
+          Minimum wall-to-centerline distances. Floor loops normally start half a spacing from the edge.
+          Interior walls are shared room edges.
+        </p>
+        <div className="pexFields">
+          {field('Exterior walls', settings.exterior, (v) => change('exterior', v))}
+          {field('Interior walls', settings.interior, (v) => change('interior', v))}
+          {field('Manifold feeds', settings.feeds, (v) => change('feeds', v), 'No minimum')}
+        </div>
+        <p>
+          Feeds include supply, return and the manifold point. Boiler lines use their own clearance.
+        </p>
+        {room && (
+          <details className="individualWalls">
+            <summary>
+              Individual walls{count > 0 ? ' (' + count + ')' : ''}
+              <ChevronDown size={16} />
+            </summary>
+            <label>
+              Room
+              <select
+                value={room.id}
+                onChange={(e) => {
+                  select(e.target.value)
+                  choose(0)
+                }}
+              >
+                {plan.rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <svg
+              className="wallMap"
+              viewBox={[
+                room.x - padding,
+                room.y - padding,
+                room.w + 2 * padding,
+                room.h + 2 * padding,
+              ].join(' ')}
+              aria-label={room.name + ' · ' + name(edge) + ' selected'}
+            >
+              <polygon points={pts.map((p) => p.x + ',' + p.y).join(' ')} fill="#eff8f6" />
+              {pts.map((p, i) => {
+                const q = pts[(i + 1) % pts.length]
+                const marker = overrides.some((o) => o.edge === i)
+                return (
+                  <g key={i} onClick={() => choose(i)}>
+                    <line
+                      x1={p.x}
+                      x2={q.x}
+                      y1={p.y}
+                      y2={q.y}
+                      stroke={i === edge ? '#db521c' : marker ? '#147c70' : '#647387'}
+                      strokeWidth={i === edge ? 5 : marker ? 4 : 2}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <line
+                      x1={p.x}
+                      x2={q.x}
+                      y1={p.y}
+                      y2={q.y}
+                      stroke="transparent"
+                      strokeWidth={20}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                )
+              })}
+            </svg>
+            <label>
+              Wall
+              <select value={edge} onChange={(e) => choose(+e.target.value)}>
+                {pts.map((p, i) => {
+                  const q = pts[(i + 1) % pts.length]
+                  return (
+                    <option key={i} value={i}>
+                      {name(i)} · {length(Math.hypot(p.x - q.x, p.y - q.y), units)}
+                      {overrides.some((o) => o.edge === i) ? ' · Custom' : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+            <div className="pexFields" key={room.id + '-' + edge}>
+              {field('Floor override', selected?.floor, (v) => override('floor', v), 'Inherit')}
+              {field('Feed override', selected?.feeds, (v) => override('feeds', v), 'Inherit')}
+            </div>
+            <p>
+              Clear an override to inherit the defaults. Shared walls use the larger of two overrides.
+            </p>
+          </details>
+        )}
+        {summary && (
+          <button
+            className="resetWalls"
+            onClick={() =>
+              setWalls(
+                undefined,
+                plan.rooms.map((r) => (r.wallOverrides ? { ...r, wallOverrides: undefined } : r)),
+              )
+            }
+          >
+            <RotateCcw size={15} />
+            Reset all setbacks
+          </button>
+        )}
+      </details>
+      <small className="settingsSummary">{summary || 'Auto · Half spacing at floor edges'}</small>
+      {!!conflict.length && (
+        <p className="issue" role="alert">
+          Move {conflict.map((m) => m.name).join(', ')} farther from the wall or reduce the feed
+          minimum.
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function PipingPanel(props: PanelProps) {
   const {
     plan,
@@ -564,6 +756,7 @@ export function PipingPanel(props: PanelProps) {
           {units === 'ft' ? 'in' : 'mm'} · {pipeLength(pex.limit, units)} max
         </small>
       </section>
+      <WallSettings {...props} />
       <section>
         <div className="heading">
           <ArrowRightLeft />

@@ -1,3 +1,4 @@
+import { wallBands, wallRules } from './setbacks.ts'
 import { reserved } from './boiler.ts'
 import { avoidRuns, connectionRegion, containsPoint, clearPoint } from './geometry.ts'
 import type { Point, Plan, Room } from './model.ts'
@@ -139,7 +140,7 @@ export function touches(group: Room, m: Manifold, zones: Room[]) {
 // Restrict both legs to the same group, including when the floor is concave.
 // Cache the graphs only for this revision of the plan.
 export function connectionPlanner(plan: Plan, defaultSpacing: number): Planner {
-  const mains = reserved(plan)
+  const mains = [...reserved(plan), ...wallBands(wallRules(plan), (w) => w.feeds)]
   if (!requiresContact(plan)) return forFloor(plan, defaultSpacing, mains)
   const graphs = new Map<Room, ReturnType<typeof forFloor>>()
   const blocked = plan.zones?.filter((z) => z.kind === 'keepout') ?? []

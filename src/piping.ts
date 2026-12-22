@@ -1,3 +1,4 @@
+import { wallRules, nearWall, floorBands, type Wall } from './setbacks.ts'
 import { boilerLines, reserved, type Mains } from './boiler.ts'
 import { coverage } from './geometry.ts'
 import type { Plan, Room, Point, Units } from './model.ts'
@@ -92,6 +93,7 @@ export function estimate(net: number, pex: Pex, distance: number) {
 type Port = { group: Room; loop: number }
 export type CircuitPlan = ReturnType<typeof estimate> & {
   group: Room
+  walls?: Wall[]
   reserved?: Room[]
   pex: Pex
   manifold?: Manifold
@@ -107,14 +109,28 @@ export type Schedule = {
   banks: Map<string, (Port | null)[]>
 }
 
+function netArea(plan: Plan, group: Room, net: number, pex: Pex) {
+  const bands = floorBands(wallRules(plan), group, pex.spacing)
+  if (!bands.length) return net
+  return (
+    coverage([
+      group,
+      ...(plan.zones ?? []).filter((z) => z.kind === 'keepout'),
+      ...reserved(plan),
+      ...bands,
+    ]).usable.get(group.id) ?? 0
+  )
+}
+
 // Try the actual endpoints for each candidate loop count. Retain the
 // net-area allowance as a conservative floor budget for rectangular strips.
 export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold, connect: Planner) {
   const pex = group.assignment?.pex ?? plan.pex ?? defaults
-  const initial = estimate(net, pex, 0)
+  const initial = estimate(netArea(plan, group, net, pex), pex, 0)
   const row: CircuitPlan = {
     group,
     pex,
+    walls: wallRules(plan),
     reserved: reserved(plan),
     optimization: plan.optimization,
     manifold,
@@ -123,6 +139,12 @@ export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold
     ...initial,
   }
   const fail = (reason: string) => ({ ...initial, manifold, reason, total: null, leads: 0 })
+  if (nearWall(manifold, row.walls!))
+    return fail(
+      'Manifold inside the feed wall setback. Move the marker farther from the wall or adjust the feed minimum.',
+    )
+  if (!initial.count && net && row.walls?.length)
+    return fail('Wall setbacks leave no usable floor. Check your setback distances.')
   if (!initial.count || initial.count > maxPorts) return { ...initial, manifold, reason: '' }
   let last: ReturnType<typeof estimate> | undefined
   for (let count = initial.count; count <= maxPorts; count++) {
@@ -180,11 +202,12 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
       return {
         group,
         pex,
+        walls: wallRules(plan),
         reserved: reserved(plan),
         optimization: plan.optimization,
         ports: [],
         warning: '',
-        ...estimate(usable.get(group.id) ?? 0, pex, 0),
+        ...estimate(netArea(plan, group, usable.get(group.id) ?? 0, pex), pex, 0),
       }
     })
   const strict = requiresContact(plan)
@@ -325,7 +348,10 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
   }
   for (const row of groups) {
     if (row.contactError || row.group.lock) continue
-    if (!row.floor) row.warning = 'No usable area remains after exclusions.'
+    if (!row.floor)
+      row.warning = row.walls?.length
+        ? 'No usable area remains. Check wall setbacks and keep-outs.'
+        : 'No usable area remains after exclusions.'
     else if (!row.count) row.warning = 'Connection lengths exhaust the loop limit.'
     else if (row.group.assignment?.target === null) {
       if (strict && !ms.some((m) => touches(row.group, m, plan.zones ?? [])))

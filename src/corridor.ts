@@ -70,14 +70,29 @@ export function* corridors(
   shift = 0,
   mains: Room[] = [],
   edges = wallCuts(row, []),
+  original = row.group,
 ) {
   const {
     group: g,
-    manifold: m,
+    manifold: marker,
     count,
     pex: { spacing: s },
   } = row
-  if (!m || m.x < g.x || m.x > g.x + g.w || m.y < g.y || m.y > g.y + g.h) return
+  if (
+    !marker ||
+    marker.x < original.x ||
+    marker.x > original.x + original.w ||
+    marker.y < original.y ||
+    marker.y > original.y + original.h
+  )
+    return
+  // The lane origin may move inside the trimmed rectangle. Both leads
+  // still terminate at the real manifold and include that distance.
+  const m = {
+    ...marker,
+    x: Math.max(g.x, Math.min(marker.x, g.x + g.w)),
+    y: Math.max(g.y, Math.min(marker.y, g.y + g.h)),
+  }
   const { cuts, alongX, alongY } = edges
   for (const swap of [!m.vertical, m.vertical]) {
     if (!(swap ? alongY : alongX)) continue
@@ -94,7 +109,7 @@ export function* corridors(
     function bank(span: number, side: number, n: number): CorridorRun[] {
       if (!n) return []
       let height = swap ? g.w : g.h
-      let top = swap ? g.x - m!.x : g.y - m!.y
+      let top = swap ? g.x - m.x : g.y - m.y
       let bottom = top + height
       const obstacles = []
       const notches: { near: number; y: number; end: number }[] = []
@@ -104,8 +119,8 @@ export function* corridors(
       let exit = 0,
         sideClearance = Infinity
       for (const q of [...cuts, ...mains]) {
-        const x = (swap ? q.y - m!.y : q.x - m!.x) - shift,
-          y = swap ? q.x - m!.x : q.y - m!.y
+        const x = (swap ? q.y - m.y : q.x - m.x) - shift,
+          y = swap ? q.x - m.x : q.y - m.y
         const edge = x + (swap ? q.h : q.w),
           end = y + (swap ? q.w : q.h)
         const far = side > 0 ? edge : -x,
@@ -242,7 +257,7 @@ export function* corridors(
           if (passes > 0 && passes <= 512) {
             const lane = lanes.get(y)!
             // Keep the new terminal beyond the fan, even on a mirrored bank.
-            const fan = Math.abs(swap ? lane[0].x - m!.x : lane[0].y - m!.y)
+            const fan = Math.abs(swap ? lane[0].x - m.x : lane[0].y - m.y)
             supplyY = sign * Math.max(s, fan + 1e-4)
             const delta = sign * (supplyY - y)
             const extra = [{ x: 0, y: delta }]
@@ -257,7 +272,11 @@ export function* corridors(
         const points = path.map((p) =>
           world(side * (inset + (width - reach) / 2 + p.x), y + sign * p.y),
         )
-        const lead = (p: Point, d: number) => [{ x: m!.x, y: m!.y }, ...(lanes.get(d) ?? []), p]
+        const lead = (p: Point, d: number) => [
+          { x: marker!.x, y: marker!.y },
+          ...(lanes.get(d) ?? []),
+          p,
+        ]
         runs.push({ points, leads: [lead(points[0], supplyY), lead(points.at(-1)!, next).reverse()] })
       }
       return runs

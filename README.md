@@ -4,7 +4,17 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.9.3 · Balancing serpentine loops with partial rows** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.9.4 · Wall setbacks for floor tubing and feeds** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Wall setbacks
+
+1. Open **Piping → Wall setbacks** and enter minimum distances from the drawn wall to the pipe **centerline**, in inches or millimeters. **Exterior walls** and **Interior walls** apply to floor loops. The automatic layout normally starts at half the spacing. A smaller minimum does not force a closer pass. Centered passes can sit farther away.
+2. **Manifold feeds** controls supply and return independently, including the connection point. Leave it blank to allow a wall-mounted manifold. A positive minimum can require moving the marker into the floor. Boiler mains retain their separate side clearance.
+3. Open **Individual walls**, pick a room, then tap an edge in the diagram or choose it from the list. Orange marks the selection and green marks other customized edges. Set a floor or feed override, or clear a value to inherit the plan setting. Zero removes that minimum. **Reset all setbacks** clears the settings and overrides. Undo restores them.
+4. Only coincident sections of adjacent rooms are interior walls. Heating group boundaries do not create walls. Overrides apply to the selected edge and both sides of any shared section. The larger explicit value wins if both sides have overrides. Door and window symbols do not interrupt the rule. Split a group if a protected wall divides it, or regenerate groups with manifolds in the rooms to heat.
+5. The router checks automatic routes, manual edits and saved locks. A conflicting lock stays in the file and is suspended until you restore the clearance or unlock the group. Existing plans without these settings retain their routing. Review the route comparison and drawing after changes. The gap check includes floor left clear by design.
+
+Allow for the actual tubing radius, wall construction and fasteners when choosing minimums. Verify manufacturer and site requirements separately.
 
 ## Routing around wall keep-outs
 

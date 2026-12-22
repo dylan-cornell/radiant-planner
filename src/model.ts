@@ -1,3 +1,4 @@
+import { validSetbacks, type Setbacks, type Override } from './setbacks.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import { validLog } from './installation.ts'
 import type { Installation } from './installation.ts'
@@ -19,6 +20,7 @@ export type Room = Point & {
   points?: Point[]
   kind?: 'group' | 'keepout'
   color?: number
+  wallOverrides?: Override[]
   clearance?: number
   assignment?: Assignment
   lock?: RouteLock
@@ -30,6 +32,7 @@ export type Optimization = {
   partialRows?: boolean
 }
 export type Plan = {
+  wallSetbacks?: Setbacks
   boiler?: Boiler
   installation?: Installation
   optimization?: Optimization
@@ -208,7 +211,8 @@ export function readPlan(data: unknown): Plan {
     !Array.isArray(p.rooms) ||
     !(p.zones === undefined || Array.isArray(p.zones)) ||
     p.rooms.some((r) => !r || r.kind !== undefined) ||
-    p.zones?.some((r) => !r || !['group', 'keepout'].includes(r.kind!))
+    !validSetbacks(p) ||
+    p.zones?.some((r) => !r || r.wallOverrides !== undefined || !['group', 'keepout'].includes(r.kind!))
   )
     throw Error('Invalid plan')
   const shapes = allShapes(p)

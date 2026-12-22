@@ -1,3 +1,4 @@
+import { wallRules } from './setbacks.ts'
 import { reserved } from './boiler.ts'
 import {
   coverage,
@@ -141,8 +142,12 @@ function generate(plan: Plan, options: GroupOptions, maxDepth: number) {
   let nextId = 1
   const capacity = 250 - plan.rooms.length - kept.length
   const strict = requiresContact(plan)
+  const separate = wallRules(plan).some((w) => w.interior && w.floor)
   const pieces = strict
-    ? availableOutlines(plan.rooms, existing).map((pts) => {
+    ? (separate
+        ? plan.rooms.flatMap((r) => remainingOutlines(r, existing))
+        : availableOutlines(plan.rooms, existing)
+      ).map((pts) => {
         const shape = fromPoints(pts, plan.rooms[0])
         const owner = plan.rooms.find((r) => valid([r, shape]))
         return { ...shape, kind: undefined, name: owner?.name ?? 'Floor' }

@@ -1,3 +1,4 @@
+import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
 import { lockedLoops } from './routes.ts'
 import type { Pattern, Plan, Point, Room } from './model.ts'
@@ -115,6 +116,8 @@ function pathProblem(ps: Point[], floor: boolean) {
 export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
   const m = plan.manifolds?.find((m) => m.id === lock.manifold)
   if (lock.manifold && !m) return 'The locked manifold was removed.'
+  const wallError = wallProblem(wallRules(plan), loops)
+  if (wallError) return wallError
   const zones = [...(plan.zones ?? []), ...reserved(plan)]
   const local = pathInside(connectionRegion([group], zones, 0).free)
   const feeds = requiresContact(plan) ? local : pathInside(connectionRegion(plan.rooms, zones, 0).free)

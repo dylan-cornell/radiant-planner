@@ -1,3 +1,4 @@
+import { wallProblem, floorBands, routingGroup } from './setbacks.ts'
 import { balanceRows } from './balance.ts'
 import { overlaps } from './boiler.ts'
 import { crossesFloor, feedConflict } from './crossings.ts'
@@ -382,6 +383,40 @@ export function field(
   connect: Planner,
   budget = 60000,
 ) {
+  const walls = row.walls ?? []
+  if (!walls.length || row.group.lock || !row.count)
+    return buildField(row, zones, preferred, connect, budget)
+  const spacing = row.pex.spacing
+  const check = (withFeeds: boolean) => {
+    const group = routingGroup(row.group, floorBands(walls, row.group, spacing, withFeeds))
+    const adjusted = { ...row, group }
+    const original: Planner = (m, end, toward, s, side, _group, runs) =>
+      connect(m, end, toward, s, side, row.group, runs)
+    const result = buildField(adjusted, zones, preferred, original, budget, row.group)
+    const error = wallProblem(walls, result.loops)
+    if (error) throw Error(error)
+    if (!result.loops.length || result.loops.some((l) => l.blocked))
+      throw Error(
+        'No clear route within the wall setbacks. Review walls, keep-outs and the manifold position.',
+      )
+    return result
+  }
+  try {
+    return check(false)
+  } catch (error) {
+    if (row.manifold && walls.some((w) => w.feeds > w.floor)) return check(true)
+    throw error
+  }
+}
+
+function buildField(
+  row: CircuitPlan,
+  zones: Room[],
+  preferred: Pattern,
+  connect: Planner,
+  budget = 60000,
+  originalGroup = row.group,
+) {
   const { group: g, count } = row
   if (g.lock) {
     const loops = lockedLoops(row, g.lock)
@@ -415,7 +450,8 @@ export function field(
 
   function consider(choices: Loop[][], runs: CorridorRun[], free?: (p: Point[]) => boolean) {
     const fits = (ls: Loop[]) =>
-      !free || ls.every((l) => free(l.points) && l.bends.every(free) && l.leads.every(free))
+      (!free || ls.every((l) => free(l.points) && l.bends.every(free) && l.leads.every(free))) &&
+      !wallProblem(row.walls ?? [], ls)
     if (runs.reduce((n, r) => n + r.points.length, 0) > budget) return
     const ls = runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads))
     if (!fits(ls)) return
@@ -429,12 +465,26 @@ export function field(
     }))
     if (fits(adjusted)) choices.push(adjusted)
   }
-  if (!regular && (alongX || alongY) && rectangle && count && count <= maxPorts && row.manifold) {
-    const free = pathInside(connectionRegion([g], [...blocked, ...mains], 0).free)
+  const constrained = !!row.walls?.length
+  if (
+    (!regular || constrained) &&
+    (alongX || alongY) &&
+    rectangle &&
+    count &&
+    count <= maxPorts &&
+    row.manifold
+  ) {
+    const free = pathInside(
+      connectionRegion(
+        [originalGroup],
+        constrained ? [...zones, ...(row.reserved ?? [])] : [...blocked, ...mains],
+        0,
+      ).free,
+    )
     const choices: Loop[][] = []
-    const extent = partialRows && edges.cuts.length ? 4 : alongX !== alongY ? 3 : 1.5
+    const extent = partialRows && edges.cuts.length ? 4 : alongX !== alongY || regular ? 3 : 1.5
     for (const step of shifts(extent))
-      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, edges))
+      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, edges, originalGroup))
         consider(choices, runs, free)
     const best = rankFields(choices, row)
     if (best)
@@ -447,7 +497,7 @@ export function field(
   }
   blocked.push(...mains)
   if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
-  if (regular && count && row.manifold) {
+  if (regular && count && row.manifold && !constrained) {
     if (row.optimization) {
       const choices: Loop[][] = []
       for (const step of shifts(3))

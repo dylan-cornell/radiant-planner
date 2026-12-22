@@ -1,3 +1,4 @@
+import { setbackSummary } from './setbacks.ts'
 import { useMemo, useState } from 'react'
 import { OptimizePreview } from './OptimizePreview.tsx'
 import { WandSparkles } from 'lucide-react'
@@ -27,6 +28,7 @@ export function RoutePreview({
   cancel: () => void
 }) {
   const [plan, setPlan] = useState(original)
+  const wallSummary = setbackSummary(plan, units)
   const [optimizing, setOptimizing] = useState(false)
   const [edit, setEdit] = useState<{ group: number; index: number; number: number }>()
   const [notice, warn] = useState('')
@@ -159,6 +161,11 @@ export function RoutePreview({
         </div>
       )}
       <p>
+        {wallSummary && (
+          <>
+            Wall minimums · {wallSummary}.<br />
+          </>
+        )}
         Connected totals include both leads and extra per end. Check feed separation, walls and bend
         radii.
         {incomplete && ' Runs without a connection show floor length only.'}

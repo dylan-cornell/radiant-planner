@@ -356,6 +356,7 @@ function App() {
   function groupFrom(r: Room) {
     const group: Room = {
       ...r,
+      wallOverrides: undefined,
       kind: 'group',
       id: crypto.randomUUID(),
       name: r.name + ' group',
@@ -726,6 +727,7 @@ function App() {
               remove={remove}
               notify={notify}
               setContact={(requireContact) => commit({ ...plan, requireContact })}
+              setWalls={(wallSetbacks, rooms) => commit({ ...plan, wallSetbacks, rooms })}
               setDefaults={(pex) => commit({ ...plan, pex })}
               change={changeManifold}
               assign={(r, assignment) => patch(r, { assignment })}
@@ -1127,6 +1129,12 @@ function App() {
               Use Boiler (T) to place one boiler on the slab or a wall. In Piping, set main pipe spacing
               and side clearance. Drag B or the manifolds to reroute. Amber bands reserve the supply and
               return paths.
+            </p>
+            <p>
+              In <strong>Piping → Wall setbacks</strong>, set minimum centerline distances for exterior
+              and shared walls and manifold feeds. Choose Individual walls to select an edge and
+              override the defaults. Clear a value to inherit the default. A positive feed minimum
+              includes the manifold marker.
             </p>
             <p>
               By default, each group must touch its manifold. Its center can sit on a shared edge or
