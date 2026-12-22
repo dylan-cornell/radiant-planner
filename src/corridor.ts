@@ -1,3 +1,4 @@
+import { islandTurns, type Notch } from './islands.ts'
 import type { Point, Pattern, Room } from './model.ts'
 import type { CircuitPlan } from './piping.ts'
 
@@ -36,12 +37,22 @@ export function snake(width: number, rows: number, s: number) {
   return points
 }
 
-export type CorridorRun = { points: Point[]; leads: Point[][] }
+// The corridor axis is parallel to the stack of loop strips. Each strip
+// begins at low and consumes whole pairs of passes in increasing order.
+export type Band = {
+  axis: 'x' | 'y'
+  center: number
+  side: number
+  low: number
+  pairs: number
+  share: number
+}
+export type CorridorRun = { band?: Band; points: Point[]; leads: Point[][] }
 
 // Classify from the original group bounds before any strips are shortened.
 // A middle-of-wall exclusion must be approached end-on. Trimming the whole
 // bank from that side instead would discard usable floor on both sides of it.
-export function wallCuts(row: CircuitPlan, blocked: Room[]) {
+export function wallCuts(row: CircuitPlan, blocked: Room[], preferred?: Pattern) {
   const {
     group: g,
     pex: { spacing },
@@ -57,9 +68,17 @@ export function wallCuts(row: CircuitPlan, blocked: Room[]) {
     const atY = Math.min(y - g.y, g.y + g.h - y - h) <= gap
     return { x, y, w, h, atX, atY }
   })
-  const alongX = cuts.every((q) => q.atX)
-  const alongY = cuts.every((q) => q.atY)
-  return { cuts, alongX, alongY }
+  const m = row.manifold
+  const corner = m && (m.x === g.x || m.x === g.x + g.w) && (m.y === g.y || m.y === g.y + g.h)
+  // A spiral request at a corner can still use the perimeter solution.
+  // Serpentine layouts can instead fold the outer turns around the island.
+  const island =
+    !!m &&
+    (!corner || preferred === 'serpentine' || !!m.feeds?.axis) &&
+    cuts.some((q) => !q.atX && !q.atY)
+  const alongX = cuts.every((q) => q.atX || (island && !q.atY))
+  const alongY = cuts.every((q) => q.atY || (island && !q.atX))
+  return { cuts, alongX, alongY, island }
 }
 
 // Work in coordinates relative to the manifold, with the feed corridor
@@ -93,10 +112,20 @@ export function* corridors(
     x: Math.max(g.x, Math.min(marker.x, g.x + g.w)),
     y: Math.max(g.y, Math.min(marker.y, g.y + g.h)),
   }
+  const custom = row.divisions
   const rules = m.feeds
   const { cuts, alongX, alongY } = edges
   for (const swap of [!m.vertical, m.vertical]) {
-    if (rules?.axis) {
+    if (custom) {
+      if (swap !== (custom[0].axis === 'x')) continue
+      shift = custom[0].center - (swap ? m.y : m.x)
+      if (
+        rules?.axis &&
+        (rules.axis !== custom[0].axis ||
+          Math.abs((swap ? marker.y : marker.x) + (rules.offset ?? 0) - custom[0].center) > 1e-6)
+      )
+        continue
+    } else if (rules?.axis) {
       if (swap !== (rules.axis === 'x') || shift !== 0) continue
       shift = (rules.offset ?? 0) + (swap ? marker.y - m.y : marker.x - m.x)
     }
@@ -122,7 +151,7 @@ export function* corridors(
       let top = swap ? g.x - m.x : g.y - m.y
       let bottom = top + height
       const obstacles = []
-      const notches: { near: number; y: number; end: number }[] = []
+      const notches: Notch[] = []
       // Project each exclusion onto this side of the feed corridor.
       // Shorten only the strips behind a corner keep-out. The other
       // side retains the full wall length.
@@ -142,8 +171,9 @@ export function* corridors(
         if (keepout && !(q.atX && q.atY)) {
           // A keep-out along the far wall shortens individual turns.
           // Reject this orientation if doing so would strand floor behind it.
-          if (near <= 0 || span - far > 2 * s) return []
-          notches.push({ near, y, end })
+          const island = !q.atX && !q.atY
+          if (near <= 0 || (island ? pattern !== 'serpentine' : span - far > 2 * s)) return []
+          notches.push({ near, far, y, end, island })
           continue
         }
         if (keepout || transverse) {
@@ -161,18 +191,32 @@ export function* corridors(
       // nearest the manifold where their feeds are shortest.
       const pairs = Math.floor(height / (2 * s) + 1e-9)
       if (pairs < n) return []
+      const assigned = custom?.filter((b) => b.side === side)
+      if (
+        assigned &&
+        (assigned.length !== n || assigned.reduce((sum, b) => sum + b.pairs, 0) !== pairs)
+      )
+        return []
       const order = Array.from({ length: n }, (_, i) => i)
       const distance = (i: number) => Math.abs(top + (height * (i + 0.5)) / n)
       order.sort((a, b) => distance(a) - distance(b))
       let cursor = top + (height - 2 * s * pairs) / 2
+      const interior = notches.some((q) => q.island)
+      const turns = interior ? islandTurns(notches, cursor, pairs, s, span, n) : undefined
+      if (interior && !turns) return []
       const strips = Array.from({ length: n }, (_, i) => {
-        const rows = 2 * (Math.floor(pairs / n) + (order.indexOf(i) < pairs % n ? 1 : 0))
+        const rows =
+          2 *
+          (assigned?.[i].pairs ??
+            turns?.counts[i] ??
+            Math.floor(pairs / n) + (order.indexOf(i) < pairs % n ? 1 : 0))
+        const low = cursor + (swap ? m.x : m.y)
         const depth = (rows - 1) * s
         const center = cursor + (rows * s) / 2
         cursor += rows * s
         const sign = center >= 0 ? 1 : -1
         const y = center - (sign * depth) / 2
-        return { rows, depth, sign, y, next: y + sign * (pattern === 'spiral' ? s : depth) }
+        return { low, rows, depth, sign, y, next: y + sign * (pattern === 'spiral' ? s : depth) }
       })
       // Peel the nearest feeds off first. The farthest pipes stay closest
       // to the corridor axis, so a turn never cuts through a longer feed.
@@ -209,7 +253,7 @@ export function* corridors(
         })
       }
       const runs: CorridorRun[] = []
-      for (const { rows, depth, sign, y, next } of strips) {
+      for (const { low, rows, depth, sign, y, next } of strips) {
         // Only reserve lanes that actually pass this strip.
         const last = y + sign * depth
         let inset = Math.max(s / 2, rules?.axis ? (rules.width ?? 0) / 2 : 0)
@@ -249,11 +293,13 @@ export function* corridors(
             path[i].x = path[i + 1].x = length
           }
         }
+        turns?.extend(path, y, sign, inset)
         // A single strip below a corner cut can start its first pass
         // beside the obstruction. Replace the end of its supply lane
         // with an odd number of passes running alongside the keep-out.
         let supplyY = y
         if (
+          !interior &&
           n === 1 &&
           count > 1 &&
           row.optimization?.partialRows &&
@@ -287,7 +333,19 @@ export function* corridors(
           ...(lanes.get(d) ?? []),
           p,
         ]
-        runs.push({ points, leads: [lead(points[0], supplyY), lead(points.at(-1)!, next).reverse()] })
+        const band: Band = {
+          axis: swap ? 'x' : 'y',
+          center: (swap ? m.y : m.x) + shift,
+          side,
+          low,
+          pairs: rows / 2,
+          share: 0,
+        }
+        runs.push({
+          band,
+          points,
+          leads: [lead(points[0], supplyY), lead(points.at(-1)!, next).reverse()],
+        })
       }
       return runs
     }
@@ -317,7 +375,9 @@ export function* corridors(
       continue
     }
     const ideal = (count * left) / (left + right)
-    for (const n of new Set([Math.floor(ideal), Math.ceil(ideal)])) {
+    for (const n of custom
+      ? [custom.filter((b) => b.side < 0).length]
+      : new Set([Math.floor(ideal), Math.ceil(ideal)])) {
       if (n < 1 || n >= count) continue
       const a = bank(left, -1, n),
         b = bank(right, 1, count - n)

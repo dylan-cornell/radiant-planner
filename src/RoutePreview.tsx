@@ -1,3 +1,6 @@
+import { BoundaryEditor } from './BoundaryEditor.tsx'
+import { divisionsOf, seams } from './divisions.ts'
+import { Columns2 } from 'lucide-react'
 import { setbackSummary } from './setbacks.ts'
 import { useMemo, useState } from 'react'
 import { OptimizePreview } from './OptimizePreview.tsx'
@@ -30,6 +33,7 @@ export function RoutePreview({
   const [plan, setPlan] = useState(original)
   const wallSummary = setbackSummary(plan, units)
   const [optimizing, setOptimizing] = useState(false)
+  const [divide, setDivide] = useState<{ group: number; start: number }>()
   const [edit, setEdit] = useState<{ group: number; index: number; number: number }>()
   const [notice, warn] = useState('')
   const [pattern, setPattern] = useState<Pattern>(plan.routing ?? 'spiral')
@@ -55,6 +59,7 @@ export function RoutePreview({
   const changed = plan !== original
   function update(id: string, lock?: RouteLock) {
     setPlan(withLock(plan, id, lock))
+    setDivide(undefined)
     setEdit(undefined)
     warn('')
   }
@@ -73,6 +78,21 @@ export function RoutePreview({
         }}
       />
     )
+  if (divide) {
+    const route = routes[divide.group]
+    return (
+      <BoundaryEditor
+        plan={plan}
+        routes={routes}
+        route={route}
+        initial={divisionsOf(route)!}
+        start={divide.start}
+        units={units}
+        cancel={() => setDivide(undefined)}
+        save={(lock) => update(route.row.group.id, lock)}
+      />
+    )
+  }
   if (edit) {
     const route = routes[edit.group]
     return (
@@ -214,6 +234,7 @@ export function RoutePreview({
           const g = row.group
           const editable =
             loops.length > 0 && loops.every((l) => !l.blocked && (!row.manifold || l.port))
+          const bands = divisionsOf(routes[group])
           const start = index
           const fixed = g.lock?.fixed ?? (g.lock ? g.lock.runs.map((_, i) => i) : [])
           function toggle(i: number) {
@@ -259,6 +280,17 @@ export function RoutePreview({
                   {g.lock?.fixed ? 'Unlock ' + fixed.length : g.lock ? 'Unlock' : 'Lock'}
                 </button>
               </div>
+              {bands && seams(bands, !row.manifold?.feeds?.axis).length > 0 && (
+                <button className="divideButton" onClick={() => setDivide({ group, start })}>
+                  <Columns2 size={16} />
+                  {g.lock?.divisions ? 'Edit boundaries' : 'Loop boundaries'}
+                </button>
+              )}
+              {editable && loops.length > 1 && !bands && g.lock && !g.lock.divisions && (
+                <p>
+                  Unlock the group to adjust automatic loop boundaries. Unlocking replaces manual edits.
+                </p>
+              )}
               {loops.map((l, i) => (
                 <div key={i} className={'runRow' + (l.over || l.tight ? ' over' : '')}>
                   <b

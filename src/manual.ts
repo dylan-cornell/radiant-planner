@@ -6,10 +6,11 @@ import type { Pattern, Plan, Point, Room } from './model.ts'
 import type { Loop, Route } from './routes.ts'
 import { pathInside, requiresContact } from './connections.ts'
 import { connectionRegion } from './geometry.ts'
-import { crossesFloor, feedConflict, intersects } from './crossings.ts'
+import { crossesFloor, feedConflict, floorProblem, pathProblem } from './crossings.ts'
 
 export type RunPath = { pattern?: Pattern; points: Point[]; leads: Point[][] }
 export type RouteLock = {
+  divisions?: import('./corridor.ts').Band[]
   pattern: Pattern
   spacing: number
   manifold?: string
@@ -47,6 +48,31 @@ export function validLock(lock: RouteLock) {
     !Array.isArray(lock.runs) ||
     !lock.runs.length ||
     lock.runs.length > 48 ||
+    (lock.divisions !== undefined &&
+      (lock.fixed !== undefined ||
+        !lock.manifold ||
+        !Array.isArray(lock.divisions) ||
+        lock.divisions.length !== lock.runs.length ||
+        lock.divisions.length < 2 ||
+        !lock.divisions.every(
+          (b, i, list) =>
+            b &&
+            ['x', 'y'].includes(b.axis) &&
+            b.axis === list[0].axis &&
+            b.center === list[0].center &&
+            [b.center, b.low].every((v) => Number.isFinite(v) && Math.abs(v) < 1e6) &&
+            (b.side === 1 || b.side === -1) &&
+            Number.isInteger(b.pairs) &&
+            b.pairs >= 1 &&
+            b.pairs <= 1024 &&
+            Number.isInteger(b.share) &&
+            Math.abs(b.share) <= 49 &&
+            (!b.share || (lock.pattern === 'serpentine' && list[i + 1]?.side === b.side)) &&
+            (!i ||
+              b.side > list[i - 1].side ||
+              (b.side === list[i - 1].side &&
+                Math.abs(b.low - list[i - 1].low - 2 * list[i - 1].pairs * lock.spacing) < 1e-5)),
+        ))) ||
     (lock.fixed !== undefined &&
       (!Array.isArray(lock.fixed) ||
         !lock.fixed.length ||
@@ -103,27 +129,6 @@ export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
   return { ...run, points: path, leads }
 }
 
-type Edge = [Point, Point]
-const segments = (ps: Point[]) => ps.slice(1).map((p, i): Edge => [ps[i], p])
-
-function pathProblem(ps: Point[], floor: boolean) {
-  for (let i = 1; i < ps.length - 1; i++) {
-    const a = ps[i - 1],
-      b = ps[i],
-      c = ps[i + 1]
-    const cosine =
-      ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)) / (distance(a, b) * distance(b, c))
-    if (cosine < -0.999999) return 'A pipe doubles back. Move the segment or remove the point.'
-    if (floor && Math.abs(cosine) > 1e-6 && cosine < 0.999999) return 'Floor turns must stay square.'
-  }
-  const edges = segments(ps)
-  for (let i = 0; i < edges.length; i++)
-    for (let j = 0; j < i - 1; j++)
-      if (intersects(...edges[i], ...edges[j]))
-        return 'A pipe crosses itself. Move the selected section.'
-  return ''
-}
-
 export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
   const m = plan.manifolds?.find((m) => m.id === lock.manifold)
   if (lock.manifold && !m) return 'The locked manifold was removed.'
@@ -143,19 +148,13 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
   const feeds = requiresContact(plan) ? local : pathInside(connectionRegion(plan.rooms, zones, 0).free)
   const previous: Point[][] = []
   for (const [i, l] of loops.entries()) {
-    const issue = pathProblem(l.points, true)
+    const issue = floorProblem(loops, i)
     if (issue) return issue
     if (!local(l.points) || l.bends.some((chord) => !local(chord)))
       return (
         'Floor tubing leaves the group or enters a keep-out or its clearance.' +
         (plan.boiler ? ' Check boiler lines.' : '')
       )
-    const others = loops.slice(0, i)
-    if (
-      crossesFloor(l.points, l.start, others) ||
-      l.bends.some((chord) => crossesFloor(chord, l.start, others))
-    )
-      return 'Two floor runs cross or touch.'
     for (const [j, path] of l.leads.entries()) {
       const terminal = j ? l.end : l.start
       const outward = j ? path.slice().reverse() : path

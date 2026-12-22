@@ -4,7 +4,21 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.0.0 · Project library, offline planning and manifold routing**
+**v1.1.0 · Adjustable loop boundaries and routing around islands**
+
+## Adjusting loop boundaries
+
+1. Open **Routes** and select **Loop boundaries** beneath a group name. This appears for connected rectangular layouts with a shared divider or a movable feed corridor. Irregular scan paths and unconnected floor runs still use **Edit**. For existing manual locks, save a revision before unlocking the group.
+2. Choose a pair of loops. Drag the orange divider or use the slider and **− / +** buttons to move two passes at a time. One pass goes out and one returns. Both loop lengths include their connections and end allowances.
+3. For smaller changes to serpentine runs, use **Partial row**. The neighbor picks up the portion beyond the early turn. **Balance pair** chooses a transfer to bring the two lengths closer. **Straighten** removes that transfer. Where only a single turn fits, some transfers are unavailable.
+4. If there are runs on both sides and the manifold direction is automatic, select **Feed corridor** from the divider list to move the centerline. This can change several loops. For an explicitly reserved corridor, change the offset in **Piping** instead.
+5. Check the highlighted runs and the new lengths. A failed check blocks **Keep boundaries**. **Reset** returns to the starting layout. **Back** discards the preview. Choose **Keep boundaries → Show on plan** to lock the group and its ports. **Edit boundaries** reopens it after saving or exporting. Unlocking returns to automatic routing. Manual path edits or releasing individual locks replace the custom divider settings.
+
+## Routing around islands
+
+Serpentine runs can now shorten the passes next to an interior keep-out and extend nearby turns into the space behind it. The planner tests alternate feed positions and accounts for the additional tubing when dividing the passes. Set the keep-out clearance before routing. Use **Optimize routes → Show gaps** to review the coverage and compare balance. For a corner manifold, try **Serpentine** for these detours or compare perimeter routes in the optimizer.
+
+A corridor through a keep-out, a narrow passage or overlapping obstacles can prevent a clear route. Adjust the corridor or split the group if needed. The plan represents tubing centerlines. Verify the physical connections, minimum spacing and bends before installation.
 
 ## Projects and offline use
 
@@ -186,7 +200,8 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 | 0.8 | Route comparison, spacing checks, group optimization and loop balancing |
 | 0.9 | Installation guides, wall offsets, field sheets, coil tracking and pressure records |
 | 1.0 | Project library, offline use, individual locks, adjustable feed corridors, manifold position suggestions, loop colors and DXF |
-| Next | Custom loop boundaries, more routing options around obstacles, heating calculations, scaled PDF tracing and cost estimates |
+| 1.1 | Adjustable dividers, partial-row controls, pair balancing and routes behind islands |
+| Next | Heat loss, flow rates, pressure drop and pump sizing, scaled PDF tracing and cost estimates |
 
 ## Design priorities
 

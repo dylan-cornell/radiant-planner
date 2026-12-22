@@ -1,0 +1,92 @@
+.generateDialog:has(.boundaries) {
+  width: 580px;
+}
+.boundaries {
+  font-size: 13px;
+}
+.boundaryTop,
+.boundaryStats,
+.boundaryRange {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.boundaryTop > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.boundaryTop select {
+  max-width: 63%;
+  width: auto;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+.boundaryTop button {
+  padding: 4px;
+  min-height: 32px;
+  color: #12675e;
+  font-size: 12px;
+}
+.boundaryMap {
+  display: block;
+  width: 100%;
+  margin: 10px auto 0;
+  background: #f6f9fb;
+  touch-action: none;
+  border-radius: 10px;
+  user-select: none;
+}
+.boundaryStats {
+  margin-bottom: 10px;
+  background: #f6f9fb;
+  border-radius: 8px;
+  padding: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.boundaryStats b {
+  display: block;
+  font-size: 16px;
+}
+.boundaryStats span:last-child {
+  text-align: right;
+}
+.boundaryRange {
+  margin: 4px 0;
+}
+.boundaryRange button {
+  background: #edf5f5;
+  min-width: 38px;
+  height: 38px;
+  color: #12675e;
+}
+.boundaryRange input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  accent-color: #12675e;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.boundaries .groupActions {
+  position: sticky;
+  bottom: -24px;
+  padding: 10px 0;
+  margin-top: 6px;
+}
+.routeItem button.divideButton {
+  width: auto;
+  color: #12675e;
+  gap: 6px;
+  font-weight: 600;
+  margin: 3px 0;
+  min-height: 34px;
+  padding: 0 10px;
+  background: #edf6f5;
+}
+@media (max-width: 530px) {
+  .boundaries .groupActions {
+    bottom: -16px;
+  }
+}

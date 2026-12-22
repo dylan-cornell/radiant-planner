@@ -1220,6 +1220,12 @@ function App({ start }: { start: Project }) {
               plan to save. Unlock regenerates the group.
             </p>
             <p>
+              In <strong>Routes → Loop boundaries</strong>, choose two neighboring runs and drag their
+              divider. For serpentine runs, try Balance pair or adjust Partial row. Choose Keep
+              boundaries and Show on plan to lock the group. This control requires connected strips with
+              a shared divider or a movable feed corridor.
+            </p>
+            <p>
               Use <strong>Routes → Optimize routes</strong> to compare connected layouts, adjust the
               target length spread per manifold and highlight spacing gaps. Review changes to groups,
               choose Use layout, then Show on plan.

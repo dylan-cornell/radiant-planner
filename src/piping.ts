@@ -101,6 +101,7 @@ export function estimate(net: number, pex: Pex, distance: number) {
 type Port = { group: Room; loop: number }
 export type CircuitPlan = ReturnType<typeof estimate> & {
   group: Room
+  divisions?: import('./corridor.ts').Band[]
   colorLoops?: boolean
   refreshed?: Room['lock']
   walls?: Wall[]

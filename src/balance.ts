@@ -4,7 +4,7 @@ import type { Pex } from './piping.ts'
 
 // Signed length changes to strips i and i+1 at their shared boundary.
 // Only serpentine strips on the same side of a feed corridor can share rows.
-type Transfer = { left: number; right: number; apply?: (paths: Point[][]) => void }
+type Transfer = { step?: number; left: number; right: number; apply?: (paths: Point[][]) => void }
 type State = Transfer & { cost: number; previous?: State }
 
 function boundary(loops: Loop[], i: number, s: number) {
@@ -29,6 +29,15 @@ function boundary(loops: Loop[], i: number, s: number) {
       receiver = forward ? i + 1 : i
     const start = forward ? firstA : firstB,
       enter = forward ? firstB : firstA
+    // Detours around an island can replace a U-turn with a long leg.
+    // Only a complete two-pass turn can be handed to the next loop.
+    const points = loops[donor].points
+    const t = start ? 1 : points.length - 3
+    if (
+      Math.abs(points[t][x] - points[t + 1][x]) > 1e-6 ||
+      Math.abs(Math.abs(points[t][y] - points[t + 1][y]) - s) > 1e-6
+    )
+      continue
     const tip = outer(loops[donor], start)
     const adjacent = outer(loops[receiver], enter)
     const from = forward ? upper : lower,
@@ -44,6 +53,7 @@ function boundary(loops: Loop[], i: number, s: number) {
       const cut = max - ((max - min) * j) / Math.max(1, steps)
       const amount = 2 * (tip - cut)
       options.push({
+        step: (forward ? -1 : 1) * (j + 1),
         left: forward ? -amount : amount - loss,
         right: forward ? amount - loss : -amount,
         apply(paths) {
@@ -72,12 +82,24 @@ function boundary(loops: Loop[], i: number, s: number) {
 // Dynamic programming over the strip boundaries. For each possible
 // outgoing transfer retain the cheapest prefix, including actual feed
 // lengths and both end allowances. The last boundary has zero flow.
-export function balanceRows(loops: Loop[], pex: Pex) {
+export function balanceRows(
+  loops: Loop[],
+  pex: Pex,
+  chosen: number[] = [],
+  forced?: (number | undefined)[],
+) {
   const s = pex.spacing
   const target = loops.reduce((n, l) => n + l.total, 0) / loops.length
   let states: State[] = [{ left: 0, right: 0, cost: 0 }]
   for (const [i, l] of loops.entries()) {
-    states = boundary(loops, i, s).map((option) => {
+    let options = boundary(loops, i, s)
+    if (forced?.[i] !== undefined) {
+      // Preserve the user's exact choice, including a straight boundary.
+      options = options.filter((o) => (o.step ?? 0) === forced[i])
+      if (!options.length)
+        throw Error('This partial turn cannot fit. Reduce the transfer or reset it to zero.')
+    }
+    states = options.map((option) => {
       let cost = Infinity,
         previous: State | undefined
       for (const prev of states) {
@@ -96,12 +118,31 @@ export function balanceRows(loops: Loop[], pex: Pex) {
       return { ...option, cost: cost + (option.apply ? 9 * s * s : 0), previous }
     })
   }
+  if (!Number.isFinite(states[0].cost))
+    throw Error('A two-pass loop cannot share this turn twice. Reset an adjacent transfer.')
   const paths = loops.map((l) => l.points.slice())
   let changed = false
-  for (let state: State | undefined = states[0]; state; state = state.previous)
+  let i = loops.length
+  for (let state: State | undefined = states[0]; state?.previous; state = state.previous) {
+    chosen[--i] = state.step ?? 0
     if (state.apply) {
       state.apply(paths)
       changed = true
     }
+  }
   return changed ? paths : undefined
+}
+
+export function transferLimits(loops: Loop[], i: number, pex: Pex, shares: number[]) {
+  const steps = boundary(loops, i, pex.spacing).map((o) => o.step ?? 0)
+  const chosen: number[] = []
+  const fixed = shares.map((v, j) => (j === i ? undefined : v))
+  // A user can explicitly ask to balance just this pair. Hold transfers
+  // at all other seams fixed so the other loops stay unchanged.
+  try {
+    balanceRows(loops, pex, chosen, fixed)
+  } catch {
+    /* Another seam may still need repair. */
+  }
+  return { min: Math.min(...steps), max: Math.max(...steps), suggested: chosen[i] ?? 0 }
 }

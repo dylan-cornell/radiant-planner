@@ -80,3 +80,38 @@ export function feedConflict(first: Point[], second: Point[]) {
   }
   return false
 }
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+type Edge = [Point, Point]
+const segments = (ps: Point[]) => ps.slice(1).map((p, i): Edge => [ps[i], p])
+
+export function pathProblem(ps: Point[], floor: boolean) {
+  for (let i = 1; i < ps.length - 1; i++) {
+    const a = ps[i - 1],
+      b = ps[i],
+      c = ps[i + 1]
+    const cosine =
+      ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)) / (distance(a, b) * distance(b, c))
+    if (cosine < -0.999999) return 'A pipe doubles back. Move the segment or remove the point.'
+    if (floor && Math.abs(cosine) > 1e-6 && cosine < 0.999999) return 'Floor turns must stay square.'
+  }
+  const edges = segments(ps)
+  for (let i = 0; i < edges.length; i++)
+    for (let j = 0; j < i - 1; j++)
+      if (intersects(...edges[i], ...edges[j]))
+        return 'A pipe crosses itself. Move the selected section.'
+  return ''
+}
+
+export function floorProblem(loops: Floor[], i: number) {
+  const l = loops[i]
+  const issue = pathProblem(l.points, true)
+  if (issue) return issue
+  const others = loops.slice(0, i)
+  if (
+    crossesFloor(l.points, l.points[0], others) ||
+    l.bends.some((chord) => crossesFloor(chord, l.points[0], others))
+  )
+    return 'Two floor runs cross or touch.'
+  return ''
+}
