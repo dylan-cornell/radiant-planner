@@ -172,3 +172,80 @@ test('invalid boiler settings are rejected without changing legacy projects', ()
     assert.throws(() => restore({ ...shop, boiler: { ...boiler, ...patch } }))
   }
 })
+
+// 48 × 30 shop, a 3 × 7 obstruction next to M1 and a 13 × 4.5
+// obstruction six inches from the opposite wall. Usable area is 1360.5 ft².
+const wallShop = {
+  ...shop,
+  routing: 'serpentine',
+  manifolds: [{ ...m, x: 60 }],
+  zones: [group, { ...corner, w: 36 }, { ...corner, id: 'right', x: 414, y: 156, w: 156, h: 54 }],
+}
+
+for (const [spacing, count] of [
+  [6, 12],
+  [9, 8],
+  [12, 6],
+]) {
+  test('two keep-outs preserve connected serpentine turns at ' + spacing + ' inch spacing', () => {
+    const plan = restore({
+      ...wallShop,
+      pex: { ...defaults, spacing },
+      manifolds: [{ ...wallShop.manifolds[0], ports: count }],
+    })
+    const result = evaluate(plan)
+    assert.equal(result.gaps.usable, 1360.5 * 144)
+    assert.equal(result.count, count)
+    assert.equal(result.routes[0].pattern, 'serpentine')
+    assert.equal(new Set(result.routes[0].loops.map((l) => l.port)).size, count)
+    assert.ok(result.gaps.area < result.gaps.usable * 0.05)
+    verify(plan, result.routes)
+    const turns = result.routes[0].loops.flatMap((l) => l.points.filter((_, i) => i % 4 === 1))
+    assert.ok(turns.some((p) => p.x === 576 - spacing / 2 && p.y < 156))
+    assert.ok(turns.some((p) => p.x === 576 - spacing / 2 && p.y > 210))
+    assert.ok(turns.some((p) => p.x === 414 - spacing / 2 && p.y > 156 && p.y < 210))
+    if (spacing === 6) {
+      assert.ok(
+        result.routes[0].loops.some(
+          (l) => l.points.some((p) => p.x === 573) && l.points.some((p) => p.x === 411),
+        ),
+      )
+    }
+  })
+}
+test('rotated wall cuts preserve setbacks and the original manifold position', () => {
+  const transpose = ({ x, y, w, h, ...rest }) => ({ ...rest, x: y, y: x, w: h, h: w })
+  const plan = restore({
+    ...wallShop,
+    rooms: [transpose(room)],
+    manifolds: [{ ...m, x: 6, y: 60, vertical: true }],
+    zones: wallShop.zones.map((q) => transpose(q.kind === 'keepout' ? { ...q, clearance: 6 } : q)),
+  })
+  const result = evaluate(plan)
+  assert.ok(result.gaps.area < 0.05 * result.gaps.usable)
+  verify(plan, result.routes)
+})
+test('spiral runs turn before a side obstruction without losing the floor beyond it', () => {
+  const plan = { ...wallShop, routing: 'spiral' }
+  const result = evaluate(plan)
+  assert.equal(result.routes[0].pattern, 'spiral')
+  assert.ok(result.gaps.area < 0.05 * result.gaps.usable)
+  verify(plan, result.routes)
+})
+test('a second wall keep-out coexists with a reserved boiler pair and saved loop geometry', () => {
+  const plan = restore({ ...wallShop, boiler })
+  const { sc, routes } = run(plan)
+  assert.equal(sc.mains.warnings.length, 0)
+  verify(plan, routes)
+  const lock = snapshot(routes[0])
+  const saved = restore(withLock(plan, group.id, lock))
+  const after = run(saved).routes
+  assert.deepEqual(snapshot(after[0]), lock)
+  verify(saved, after)
+})
+test('a port shortfall does not masquerade as a blocked path around the side keep-out', () => {
+  const p = { ...wallShop, manifolds: [{ ...wallShop.manifolds[0], ports: 6 }] }
+  const { routes } = run(p)
+  assert.match(routes[0].row.warning, /needs 12 free ports and has 6/)
+  assert.ok(routes[0].loops.every((l) => !l.port && !l.leads.length))
+})

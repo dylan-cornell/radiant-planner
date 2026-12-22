@@ -38,6 +38,30 @@ export function snake(width: number, rows: number, s: number) {
 
 type Run = { points: Point[]; leads: Point[][] }
 
+// Classify from the original group bounds before any strips are shortened.
+// A middle-of-wall exclusion must be approached end-on. Trimming the whole
+// bank from that side instead would discard usable floor on both sides of it.
+export function wallCuts(row: CircuitPlan, blocked: Room[]) {
+  const {
+    group: g,
+    pex: { spacing },
+  } = row
+  const gap = 2 * spacing
+  const cuts = blocked.map((q) => {
+    const c = q.clearance ?? 0
+    const x = q.x - c,
+      y = q.y - c,
+      w = q.w + 2 * c,
+      h = q.h + 2 * c
+    const atX = Math.min(x - g.x, g.x + g.w - x - w) <= gap
+    const atY = Math.min(y - g.y, g.y + g.h - y - h) <= gap
+    return { x, y, w, h, atX, atY }
+  })
+  const alongX = cuts.every((q) => q.atX)
+  const alongY = cuts.every((q) => q.atY)
+  return { cuts, alongX, alongY }
+}
+
 // Work in coordinates relative to the manifold, with the feed corridor
 // along the local y axis. Each bank of strips opens onto its own side.
 export function* corridors(
@@ -45,7 +69,7 @@ export function* corridors(
   pattern: Pattern,
   shift = 0,
   mains: Room[] = [],
-  corners: Room[] = [],
+  edges = wallCuts(row, []),
 ) {
   const {
     group: g,
@@ -54,7 +78,9 @@ export function* corridors(
     pex: { spacing: s },
   } = row
   if (!m || m.x < g.x || m.x > g.x + g.w || m.y < g.y || m.y > g.y + g.h) return
+  const { cuts, alongX, alongY } = edges
   for (const swap of [!m.vertical, m.vertical]) {
+    if (!(swap ? alongY : alongX)) continue
     // Slide the lane axis while leaving the manifold and exterior walls fixed.
     const left = (swap ? m.y - g.y : m.x - g.x) + shift
     const right = (swap ? g.h : g.w) - left
@@ -71,11 +97,12 @@ export function* corridors(
       let top = swap ? g.x - m!.x : g.y - m!.y
       let bottom = top + height
       const obstacles = []
+      const notches: { near: number; y: number; end: number }[] = []
       // Project each exclusion onto this side of the feed corridor.
       // Shorten only the strips behind a corner keep-out. The other
       // side retains the full wall length.
       let exit = 0
-      for (const q of [...corners, ...mains]) {
+      for (const q of [...cuts, ...mains]) {
         const x = (swap ? q.y - m!.y : q.x - m!.x) - shift,
           y = swap ? q.x - m!.x : q.y - m!.y
         const edge = x + (swap ? q.h : q.w),
@@ -84,7 +111,15 @@ export function* corridors(
           near = side > 0 ? x : -edge
         if (far <= 0 || near >= span) continue
         const transverse = far > span * 0.25 || (near >= 0 && end - y <= 2 * s)
-        if (corners.includes(q) || transverse) {
+        const keepout = 'atX' in q
+        if (keepout && !(q.atX && q.atY)) {
+          // A keep-out along the far wall shortens individual turns.
+          // Reject this orientation if doing so would strand floor behind it.
+          if (near <= 0 || span - far > 2 * s) return []
+          notches.push({ near, y, end })
+          continue
+        }
+        if (keepout || transverse) {
           if (y - top < bottom - end) {
             top = Math.max(top, end)
             if (near <= 0) exit = Math.max(exit, end)
@@ -130,7 +165,9 @@ export function* corridors(
           .sort((a, b) => sign * (b - a))
         const fan = Math.min(
           (Math.abs(ordered.at(-1) ?? 0) - Math.abs(exit)) / 2,
-          pitch * ordered.length,
+          // Keep both banks' takeoffs close to the same line when the
+          // corridor slides sideways to balance unequal pass lengths.
+          alongX !== alongY && shift && !mains.length ? s / 4 : pitch * ordered.length,
         )
         ordered.forEach((y, i) => {
           const offset = lip + (i + 1) * pitch
@@ -156,7 +193,14 @@ export function* corridors(
           if (target > 0 ? target >= Math.min(y, last) - 1e-7 : target <= Math.max(y, last) + 1e-7)
             inset = Math.max(inset, offset + pitch)
         }
-        const width = span - inset - s / 2
+        const limit = (a: number, b: number) => {
+          let outer = span
+          for (const q of notches)
+            if (q.y < Math.max(a, b) + s / 2 - 1e-7 && q.end > Math.min(a, b) - s / 2 + 1e-7)
+              outer = Math.min(outer, q.near)
+          return outer - inset - s / 2
+        }
+        const width = pattern === 'spiral' ? limit(y, last) : span - inset - s / 2
         if (width < s || (pattern === 'spiral' && rows > 2 && width < 3 * s)) return []
         // Center the remaining passes when the last spiral turn is limited
         // by the width instead of the depth.
@@ -166,9 +210,18 @@ export function* corridors(
             : width
         const path =
           pattern === 'spiral'
-            ? spiral(reach, rows, s, !!row.optimization || !!corners.length || !!mains.length)
+            ? spiral(reach, rows, s, !!row.optimization || !!cuts.length || !!mains.length)
             : snake(reach, rows, s)
 
+        // Each serpentine U-turn has two passes. Keep their outer
+        // endpoints aligned and leave the feed side at its original inset.
+        if (notches.length && pattern === 'serpentine') {
+          for (let i = 1; i < path.length; i += 4) {
+            const length = limit(y + sign * path[i].y, y + sign * path[i + 1].y)
+            if (length < s) return []
+            path[i].x = path[i + 1].x = length
+          }
+        }
         const points = path.map((p) =>
           world(side * (inset + (width - reach) / 2 + p.x), y + sign * p.y),
         )

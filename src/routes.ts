@@ -1,6 +1,6 @@
 import { overlaps } from './boiler.ts'
 import { crossesFloor, feedConflict } from './crossings.ts'
-import { perimeterRuns, corridors, spiral, snake } from './corridor.ts'
+import { perimeterRuns, corridors, spiral, snake, wallCuts } from './corridor.ts'
 import { connectionRegion, footprint, routingArea, vertices, reshape, spacingGaps } from './geometry.ts'
 import type { RouteLock } from './manual.ts'
 import type { Pattern, Point, Room } from './model.ts'
@@ -400,27 +400,19 @@ export function field(
   })
   const mains = row.reserved?.filter((r) => overlaps(g, r)) ?? []
   const rectangle = !g.points || Math.abs(footprint(g) - g.w * g.h) < 1e-6
-  const corners = blocked.map((q) => {
-    const c = q.clearance ?? 0
-    return { ...q, x: q.x - c, y: q.y - c, w: q.w + 2 * c, h: q.h + 2 * c }
-  })
-  const sideGap = row.pex.spacing * 2
-  const nearCorner = corners.every(
-    (q) =>
-      Math.min(q.x - g.x, g.x + g.w - q.x - q.w) <= sideGap &&
-      Math.min(q.y - g.y, g.y + g.h - q.y - q.h) <= sideGap,
-  )
+  const edges = wallCuts(row, blocked)
+  const { alongX, alongY } = edges
   const regular = rectangle && !mains.length && !blocked.length
   const pattern = rectangle ? preferred : 'serpentine'
-  if (!regular && nearCorner && rectangle && count && count <= maxPorts && row.manifold) {
+  if (!regular && (alongX || alongY) && rectangle && count && count <= maxPorts && row.manifold) {
     const free = pathInside(connectionRegion([g], [...blocked, ...mains], 0).free)
     const choices: Loop[][] = []
     const shifts =
       count > 1 && count <= 16 && row.floor / row.pex.spacing < 12000
-        ? [0, -0.5, 0.5, -1, 1, -1.5, 1.5]
+        ? [0, -0.5, 0.5, -1, 1, -1.5, 1.5, ...(alongX !== alongY ? [-2, 2, -2.5, 2.5, -3, 3] : [])]
         : [0]
     for (const step of shifts)
-      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, corners)) {
+      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, edges)) {
         if (runs.reduce((n, r) => n + r.points.length, 0) > budget) continue
         const ls = runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads))
         if (ls.every((l) => free(l.points) && l.bends.every(free) && l.leads.every(free)))

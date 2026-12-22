@@ -4,14 +4,20 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.9.1 · Boiler lines and corner keep-out routing** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.9.2 · Routing around multiple wall keep-outs** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+
+## Routing around wall keep-outs
+
+For a rectangular group with a keep-out beside the manifold and another along the opposite wall, try **Routes → Serpentine**. The passes facing the obstruction turn back early, while the others can continue to the wall. The planner includes the clearance set on each keep-out and keeps the manifold in place. **Spiral** shortens entire strips where needed.
+
+Review **Optimize routes → Show gaps** and check the loop lengths and available ports. The search can miss feasible layouts, especially around interior obstacles or obstructions on adjacent walls.
 
 ## Boiler supply and return
 
 1. Place manifolds, then choose **Boiler** in the toolbar (T) or **Piping → Place boiler**. Tap the floor or its wall to position **B**. Drag B in Piping or choose **Move boiler** to reposition it. The boiler is optional. Remove it from Piping to release its reserved space.
 2. Under **Piping → Boiler**, enter **Pipe centers** and **Side clearance** in inches or millimeters. Side clearance extends outward from each pipe centerline, so include pipe radius, insulation and the required separation. The starting values of 4 inches between centers and 4 inches on each side reserve a 12 inch band. Verify the actual requirements for the equipment.
 3. Amber bands show the space reserved for each pair. Solid red is supply and solid blue is return. The planner tries short orthogonal paths with up to three turns inside the slab, favoring the perimeter. It routes farther manifolds first. It reports missing connections when the search cannot find a path. Try moving the equipment or reviewing the keep-outs.
-4. **Routes** reserves this space for boiler lines, including when reviewing locked runs. In rectangular groups with a corner keep-out, the planner also tries shortening just the affected side and feeding the passes beside the keep-out. Check **Optimize routes → Show gaps** for missed areas. The search can miss feasible layouts.
+4. **Routes** reserves this space for boiler lines, including when reviewing locked runs.
 5. **Print & materials → Materials** and the materials CSV report the plan length of each boiler pipe separately from floor coils and loop limits. Equipment symbols and header takeoffs are schematic. Allow separately for the boiler footprint, equipment service clearances, risers, fittings, bends and pipe separation at the manifold. Use a keep-out for equipment footprints and leave the connection point clear.
 
 ## Using installation mode
