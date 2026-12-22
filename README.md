@@ -222,7 +222,20 @@ Pushes to main run the [Pages workflow](.github/workflows/pages.yml). In GitHub 
 | 1.0 | Project library, offline use, individual locks, adjustable feed corridors, manifold position suggestions, loop colors and DXF |
 | 1.1 | Adjustable dividers, partial-row controls, pair balancing and routes behind islands |
 | 1.2 | Room heat loss, suggested spacing, flow and pressure estimates, balancing and circulator duty point |
-| Next | Scaled PDF tracing and cost estimates |
+| **1.3 · Next** | **Professional installation drawings** — dimensioned piping layouts, color-coded loop sheets and manifold connection diagrams in one printable package |
+| 1.4 | Material takeoff and cost estimation |
+| 1.5 | Advanced routing optimization |
+| 1.6 | Thermal visualization |
+| 1.7 | Floor plan import, scale calibration and tracing for PDFs and images |
+
+### v1.3 · Professional installation drawings
+
+The next release will bring the existing **Print & materials** and **Installation mode** sheets together in one contractor drawing package.
+
+- Show pipe centerline dimensions from identifiable slab edges so installers can lay out runs without scaling the print.
+- Use consistent loop numbers and colors on the overview, individual loop sheets and schedule. Keep the numbers legible in black and white.
+- Diagram each manifold’s supply and return connections by port, with matching loop numbers, tubing lengths and available design flow targets.
+- Export the selected sheets together in one print or PDF job. Keep unresolved routing and connection warnings visible.
 
 ## Design priorities
 
