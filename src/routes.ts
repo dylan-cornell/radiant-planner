@@ -1,6 +1,7 @@
+import { balanceRows } from './balance.ts'
 import { overlaps } from './boiler.ts'
 import { crossesFloor, feedConflict } from './crossings.ts'
-import { perimeterRuns, corridors, spiral, snake, wallCuts } from './corridor.ts'
+import { perimeterRuns, corridors, spiral, snake, wallCuts, type CorridorRun } from './corridor.ts'
 import { connectionRegion, footprint, routingArea, vertices, reshape, spacingGaps } from './geometry.ts'
 import type { RouteLock } from './manual.ts'
 import type { Pattern, Point, Room } from './model.ts'
@@ -292,7 +293,7 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
   })
 }
 
-export type Loop = ReturnType<typeof loop>
+export type Loop = ReturnType<typeof loop> & { pickups?: number }
 export type Route = {
   feedConflict?: boolean
   row: CircuitPlan
@@ -404,20 +405,37 @@ export function field(
   const { alongX, alongY } = edges
   const regular = rectangle && !mains.length && !blocked.length
   const pattern = rectangle ? preferred : 'serpentine'
+  const partialRows = pattern === 'serpentine' && row.optimization?.partialRows
+  function shifts(extent: number) {
+    const steps = [0]
+    if (count > 1 && count <= 16 && row.floor / row.pex.spacing < 12000)
+      for (let d = 0.5; d <= extent; d += 0.5) steps.push(-d, d)
+    return steps
+  }
+
+  function consider(choices: Loop[][], runs: CorridorRun[], free?: (p: Point[]) => boolean) {
+    const fits = (ls: Loop[]) =>
+      !free || ls.every((l) => free(l.points) && l.bends.every(free) && l.leads.every(free))
+    if (runs.reduce((n, r) => n + r.points.length, 0) > budget) return
+    const ls = runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads))
+    if (!fits(ls)) return
+    choices.push(ls)
+    if (!partialRows || count < 2) return
+    const paths = balanceRows(ls, row.pex)
+    if (!paths || paths.reduce((n, p) => n + p.length, 0) > budget) return
+    const adjusted = paths.map((p, i) => ({
+      ...loop(p, row, i, connect, ls[i].leads),
+      pickups: (p.length - ls[i].points.length) / 6,
+    }))
+    if (fits(adjusted)) choices.push(adjusted)
+  }
   if (!regular && (alongX || alongY) && rectangle && count && count <= maxPorts && row.manifold) {
     const free = pathInside(connectionRegion([g], [...blocked, ...mains], 0).free)
     const choices: Loop[][] = []
-    const shifts =
-      count > 1 && count <= 16 && row.floor / row.pex.spacing < 12000
-        ? [0, -0.5, 0.5, -1, 1, -1.5, 1.5, ...(alongX !== alongY ? [-2, 2, -2.5, 2.5, -3, 3] : [])]
-        : [0]
-    for (const step of shifts)
-      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, edges)) {
-        if (runs.reduce((n, r) => n + r.points.length, 0) > budget) continue
-        const ls = runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads))
-        if (ls.every((l) => free(l.points) && l.bends.every(free) && l.leads.every(free)))
-          choices.push(ls)
-      }
+    const extent = partialRows && edges.cuts.length ? 4 : alongX !== alongY ? 3 : 1.5
+    for (const step of shifts(extent))
+      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, edges))
+        consider(choices, runs, free)
     const best = rankFields(choices, row)
     if (best)
       return {
@@ -431,16 +449,9 @@ export function field(
   if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
   if (regular && count && row.manifold) {
     if (row.optimization) {
-      const offsets =
-        count > 1 && count <= 16 && row.floor / row.pex.spacing < 12000
-          ? [0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -2.5, 2.5, -3, 3]
-          : [0]
       const choices: Loop[][] = []
-      for (const step of offsets)
-        for (const runs of corridors(row, pattern, step * row.pex.spacing)) {
-          if (runs.reduce((n, r) => n + r.points.length, 0) > budget) continue
-          choices.push(runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads)))
-        }
+      for (const step of shifts(3))
+        for (const runs of corridors(row, pattern, step * row.pex.spacing)) consider(choices, runs)
       const ranked = rankFields(choices, row)
       if (ranked)
         return {

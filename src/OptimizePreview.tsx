@@ -79,6 +79,7 @@ export function OptimizePreview({ plan, units, choose, back }: Props) {
   }, [plan, target, reshape, canAdjust, fill])
   const rows = result ? [result.current, ...result.alternatives] : []
   const active = rows[selected]
+  const pickups = active?.routes.flatMap((r) => r.loops).reduce((n, l) => n + (l.pickups ?? 0), 0)
   const metric = units === 'ft' ? 'ft²' : 'm²'
   const gap = (layout: Layout) => area(layout.gaps.area, units).split(' ')[0]
   return (
@@ -175,6 +176,12 @@ export function OptimizePreview({ plan, units, choose, back }: Props) {
                 {percent(b.spread)}
               </div>
             ))}
+            {!!pickups && (
+              <div className="adjustments">
+                {pickups === 1 ? '1 early turn' : pickups + ' early turns'} · Adjacent loops cover the
+                remaining passes.
+              </div>
+            )}
             {active.adjusted && <div className="adjustments">{changes(plan, active.plan, units)}</div>}
           </div>
           {!!active.issues.length && <p className="issue">{active.issues.join(' ')}</p>}

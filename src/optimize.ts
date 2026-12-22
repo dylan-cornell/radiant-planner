@@ -153,7 +153,8 @@ export function compare({ plan, tolerance, reshape, fill }: Search) {
   }
   const adjusted = base.zones?.length !== plan.zones?.length
   function tryPlan(p: Plan, goal: Optimization['goal'], moved: boolean) {
-    const layout = evaluate({ ...p, optimization: { goal, tolerance } }, moved)
+    const partialRows = goal === 'balance' && p.routing === 'serpentine'
+    const layout = evaluate({ ...p, optimization: { goal, tolerance, partialRows } }, moved)
     if (layout.issues.length || !layout.count) return
     const existing = [current, ...choices].find(
       (o) =>
@@ -177,7 +178,8 @@ export function compare({ plan, tolerance, reshape, fill }: Search) {
     let tried = 0
     for (const moved of seams(divided)) {
       if (tried++ >= 12) break
-      tryPlan(moved, 'balance', true)
+      for (const routing of ['spiral', 'serpentine'] as const)
+        tryPlan({ ...moved, routing }, 'balance', true)
     }
   }
   const short = (l: Layout) => (l.gaps.area / Math.max(l.gaps.usable, 1)) * 100

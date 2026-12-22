@@ -24,7 +24,11 @@ export type Room = Point & {
   lock?: RouteLock
 }
 export type Pattern = 'spiral' | 'serpentine'
-export type Optimization = { goal: 'balance' | 'coverage' | 'feeds'; tolerance: number }
+export type Optimization = {
+  goal: 'balance' | 'coverage' | 'feeds'
+  tolerance: number
+  partialRows?: boolean
+}
 export type Plan = {
   boiler?: Boiler
   installation?: Installation
@@ -197,6 +201,7 @@ export function readPlan(data: unknown): Plan {
     (p.optimization !== undefined &&
       (!p.optimization ||
         !['balance', 'coverage', 'feeds'].includes(p.optimization.goal) ||
+        (p.optimization.partialRows !== undefined && typeof p.optimization.partialRows !== 'boolean') ||
         !Number.isFinite(p.optimization.tolerance) ||
         p.optimization.tolerance < 0 ||
         p.optimization.tolerance > 100)) ||

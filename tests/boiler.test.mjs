@@ -4,7 +4,7 @@ import { allShapes, readPlan } from '../src/model.ts'
 import { defaults, schedule } from '../src/piping.ts'
 import { boilerLines, overlaps } from '../src/boiler.ts'
 import { generateRoutes } from '../src/routes.ts'
-import { evaluate } from '../src/optimize.ts'
+import { compare, evaluate } from '../src/optimize.ts'
 import { coverage, connectionRegion } from '../src/geometry.ts'
 import { pathInside, pathLength } from '../src/connections.ts'
 import { feedConflict, crossesFloor } from '../src/crossings.ts'
@@ -248,4 +248,65 @@ test('a port shortfall does not masquerade as a blocked path around the side kee
   const { routes } = run(p)
   assert.match(routes[0].row.warning, /needs 12 free ports and has 6/)
   assert.ok(routes[0].loops.every((l) => !l.port && !l.leads.length))
+})
+
+const balance = { goal: 'balance', tolerance: 10, partialRows: true }
+test('partial rows balance the shop without moving the group or losing the ends of passes', () => {
+  const { current, alternatives, select } = compare({
+    plan: wallShop,
+    tolerance: 10,
+    reshape: false,
+    fill: false,
+  })
+  const best = alternatives[select - 1]
+  assert.ok(current.spread > 35 && best.spread < 2)
+  assert.equal(best.count, 12)
+  assert.deepEqual(best.plan.zones, wallShop.zones)
+  assert.deepEqual(best.plan.optimization, balance)
+  assert.ok(best.gaps.area < best.gaps.usable * 0.02)
+  assert.ok(best.routes[0].loops.some((l) => l.pickups === 2))
+  verify(best.plan, best.routes)
+  const saved = restore(best.plan)
+  const restored = run(saved).routes
+  assert.deepEqual(snapshot(restored[0]), snapshot(best.routes[0]))
+  const lock = snapshot(restored[0])
+  const locked = restore(withLock(saved, group.id, lock))
+  assert.deepEqual(snapshot(run(locked).routes[0]), lock)
+  const old = evaluate({ ...wallShop, optimization: { goal: 'balance', tolerance: 10 } })
+  assert.ok(old.spread > 35 && !old.routes[0].loops.some((l) => l.pickups))
+  assert.throws(() => restore({ ...wallShop, optimization: { ...balance, partialRows: 'yes' } }))
+})
+for (const [spacing, count] of [
+  [6, 12],
+  [9, 8],
+  [12, 6],
+]) {
+  test(
+    'mirrored partial rows keep both leads, allowances and bend radii at ' + spacing + ' inch spacing',
+    () => {
+      const plan = restore({
+        ...wallShop,
+        optimization: balance,
+        zones: wallShop.zones.map((q) => ({ ...q, x: 576 - q.x - q.w, y: 360 - q.y - q.h })),
+        manifolds: [{ ...m, x: 516, y: 354, ports: count }],
+        pex: { ...defaults, spacing, radius: spacing / 2, allowance: 12 },
+      })
+      const result = evaluate(plan)
+      assert.equal(result.count, count)
+      assert.ok(result.spread < 5)
+      assert.ok(result.gaps.area < result.gaps.usable * 0.04)
+      verify(plan, result.routes)
+      for (const l of result.routes[0].loops) {
+        assert.ok(l.minRadius >= spacing / 2 - 1e-6)
+        assert.ok(Math.abs(l.total - l.floor - l.travel - 24) < 1e-6)
+      }
+    },
+  )
+}
+test('partial rows respect reserved boiler lines', () => {
+  const plan = restore({ ...wallShop, optimization: balance, boiler })
+  const layout = evaluate(plan)
+  assert.ok(layout.spread < 10)
+  assert.ok(layout.routes[0].loops.some((l) => l.pickups))
+  verify(plan, layout.routes)
 })

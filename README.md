@@ -4,7 +4,7 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v0.9.2 · Routing around multiple wall keep-outs** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
+**v0.9.3 · Balancing serpentine loops with partial rows** — Try the three-room sample, open a previous project or create a blank plan from the plan-name menu.
 
 ## Routing around wall keep-outs
 
@@ -41,6 +41,8 @@ Records are saved locally in the current browser. Use **Export** to save a proje
 3. The search can move a full shared edge between unlocked rectangles and split automatic groups that span multiple manifolds. Turn off boundary changes to keep the current outlines. **Fill ungrouped floor** optionally tries to add groups where usable floor remains. Locked groups and manual port assignments stay in place.
 4. Select **Current** or an alternative to review it. **Show gaps** highlights usable floor farther than 60% of the specified spacing from drawn tubing, including feeds. Keep-outs and their clearances are excluded. Rounded turns are approximated for this overlay. It measures geometry only. Check thermal coverage, physical pipe separation, bend limits and system hydraulics independently.
 5. Choose **Use layout** to return to the route preview. You can edit or lock runs before choosing **Show on plan**. **Back** leaves the comparison without taking a suggestion. **Cancel** in the route preview discards all pending changes. Main **Undo** reverses an applied layout. Saved projects retain the chosen routing strategy, pattern, tolerance and group boundaries. **Standard routing** disables the strategy while keeping current boundaries.
+
+**Partial rows.** In rectangular groups, **Optimize routes** can turn a longer serpentine loop back early and send its neighbor into the remaining part of the row pair. It considers both directions and both neighbors together, including the extra bends. The comparison shows how many early turns the selected layout uses. Compare the gap area as well as the length spread. Extra turns and a shifted feed corridor can change coverage. Existing projects keep their original strategy until you apply a new layout.
 
 The search runs locally in a browser worker. It compares spiral and serpentine patterns, shifted feed corridors, alternative scan directions, and perimeter lanes for corner manifolds around obstacles. The search is bounded and can miss feasible solutions. It displays up to three different alternatives that pass connection, crossing, length and configured floor bend checks. Some may exceed the balance target. Prefer a feasible option that meets your coverage and loop requirements. Check the route warnings again after edits.
 

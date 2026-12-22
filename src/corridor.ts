@@ -36,7 +36,7 @@ export function snake(width: number, rows: number, s: number) {
   return points
 }
 
-type Run = { points: Point[]; leads: Point[][] }
+export type CorridorRun = { points: Point[]; leads: Point[][] }
 
 // Classify from the original group bounds before any strips are shortened.
 // A middle-of-wall exclusion must be approached end-on. Trimming the whole
@@ -91,7 +91,7 @@ export function* corridors(
       y: m.y + (swap ? x + shift : y),
     })
 
-    function bank(span: number, side: number, n: number): Run[] {
+    function bank(span: number, side: number, n: number): CorridorRun[] {
       if (!n) return []
       let height = swap ? g.w : g.h
       let top = swap ? g.x - m!.x : g.y - m!.y
@@ -101,7 +101,8 @@ export function* corridors(
       // Project each exclusion onto this side of the feed corridor.
       // Shorten only the strips behind a corner keep-out. The other
       // side retains the full wall length.
-      let exit = 0
+      let exit = 0,
+        sideClearance = Infinity
       for (const q of [...cuts, ...mains]) {
         const x = (swap ? q.y - m!.y : q.x - m!.x) - shift,
           y = swap ? q.x - m!.x : q.y - m!.y
@@ -110,6 +111,7 @@ export function* corridors(
         const far = side > 0 ? edge : -x,
           near = side > 0 ? x : -edge
         if (far <= 0 || near >= span) continue
+        sideClearance = Math.min(sideClearance, near)
         const transverse = far > span * 0.25 || (near >= 0 && end - y <= 2 * s)
         const keepout = 'atX' in q
         if (keepout && !(q.atX && q.atY)) {
@@ -181,7 +183,7 @@ export function* corridors(
           lanes.set(y, [...approach, world(side * offset, turn), world(side * offset, y)])
         })
       }
-      const runs: Run[] = []
+      const runs: CorridorRun[] = []
       for (const { rows, depth, sign, y, next } of strips) {
         // Only reserve lanes that actually pass this strip.
         const last = y + sign * depth
@@ -222,11 +224,41 @@ export function* corridors(
             path[i].x = path[i + 1].x = length
           }
         }
+        // A single strip below a corner cut can start its first pass
+        // beside the obstruction. Replace the end of its supply lane
+        // with an odd number of passes running alongside the keep-out.
+        let supplyY = y
+        if (
+          n === 1 &&
+          count > 1 &&
+          row.optimization?.partialRows &&
+          pattern === 'serpentine' &&
+          !mains.length &&
+          Number.isFinite(sideClearance) &&
+          sign * y >= 2 * s
+        ) {
+          const room = Math.min(sideClearance - inset - s / 2, path[1].x - s)
+          const passes = Math.floor((room / s + 1) / 2) * 2 - 1
+          if (passes > 0 && passes <= 512) {
+            const lane = lanes.get(y)!
+            // Keep the new terminal beyond the fan, even on a mirrored bank.
+            const fan = Math.abs(swap ? lane[0].x - m!.x : lane[0].y - m!.y)
+            supplyY = sign * Math.max(s, fan + 1e-4)
+            const delta = sign * (supplyY - y)
+            const extra = [{ x: 0, y: delta }]
+            for (let i = 1; i <= passes; i++) {
+              const x = i * s
+              extra.push({ x, y: i % 2 ? delta : 0 }, { x, y: i % 2 ? 0 : delta })
+            }
+            path.splice(0, 1, ...extra)
+            lanes.set(supplyY, [...lane.slice(0, -1), world(side * offsets.get(y)!, supplyY)])
+          }
+        }
         const points = path.map((p) =>
           world(side * (inset + (width - reach) / 2 + p.x), y + sign * p.y),
         )
         const lead = (p: Point, d: number) => [{ x: m!.x, y: m!.y }, ...(lanes.get(d) ?? []), p]
-        runs.push({ points, leads: [lead(points[0], y), lead(points.at(-1)!, next).reverse()] })
+        runs.push({ points, leads: [lead(points[0], supplyY), lead(points.at(-1)!, next).reverse()] })
       }
       return runs
     }
@@ -272,7 +304,7 @@ export function perimeterRuns(
   row: CircuitPlan,
   paths: Point[][],
   transpose: boolean,
-): Run[] | undefined {
+): CorridorRun[] | undefined {
   const {
     group: g,
     manifold: m,
@@ -317,7 +349,7 @@ export function perimeterRuns(
       lanes.set(p, [world(0, 0), ...lane])
     }
   }
-  const result: Run[] = []
+  const result: CorridorRun[] = []
   for (const ps of local) {
     const points = ps.map((p) => world(Math.max(nearInset, Math.min(width - farInset, p.x)), p.y))
     for (let i = 1; i < points.length; i += 2)
