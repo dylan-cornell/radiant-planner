@@ -1,3 +1,4 @@
+import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
 import { useEffect, useRef } from 'react'
 import {
@@ -24,6 +25,8 @@ type PanelProps = {
   schedule: Schedule
   id: string
   pick: (id: string) => void
+  placeBoiler: () => void
+  changeBoiler: (b?: Boiler) => void
   add: () => void
   remove: () => void
   notify: (message: string) => void
@@ -342,6 +345,92 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
     </div>
   )
 }
+function BoilerPanel({ plan, schedule, placeBoiler, changeBoiler, units, notify }: PanelProps) {
+  const b = plan.boiler,
+    mains = schedule.mains
+  const factor = units === 'ft' ? 1 : 25.4
+  const unit = units === 'ft' ? 'in' : 'mm'
+  const size = (n: number) => String(+(n * factor).toFixed(2))
+  return (
+    <section className="boilerSettings">
+      <div className="heading">
+        <h2>Boiler</h2>
+        {mains && (
+          <b>
+            {mains.branches.filter((t) => t.pair).length}/{mains.branches.length}
+          </b>
+        )}
+        <div className="spacer" />
+        <button className="add" onClick={placeBoiler}>
+          {b ? 'Move boiler' : '+ Place boiler'}
+        </button>
+        {b && (
+          <button title="Delete boiler" onClick={() => changeBoiler()}>
+            <Trash2 size={16} />
+          </button>
+        )}
+      </div>
+      {b && mains && (
+        <>
+          <div className="pexFields">
+            {(['spacing', 'clearance'] as const).map((k) => (
+              <Value
+                key={k}
+                label={(k === 'spacing' ? 'Pipe centers' : 'Side clearance') + ' (' + unit + ')'}
+                numeric
+                value={size(b[k])}
+                apply={(v) => {
+                  const next = { ...b, [k]: v ? Number(v.replace(',', '.')) / factor : NaN }
+                  if (!validBoiler(next))
+                    return notify(
+                      (k === 'spacing' ? 'Enter ' + size(1) + '–' + size(48) : 'Enter 0–' + size(120)) +
+                        ' ' +
+                        unit +
+                        '.',
+                    )
+                  changeBoiler(next)
+                }}
+              />
+            ))}
+          </div>
+          <p>
+            <strong>
+              {size(b.spacing + 2 * b.clearance)} {unit} reserved per pair.
+            </strong>{' '}
+            Clearance extends from each outer pipe centerline. Include pipe radius and insulation.
+          </p>
+          {mains.branches.length > 0 && (
+            <div className="mainLengths">
+              <div>
+                <strong>To</strong>
+                <strong>Supply</strong>
+                <strong>Return</strong>
+              </div>
+              {mains.branches.map((t) => (
+                <div key={t.id}>
+                  <strong>{t.ref}</strong>
+                  <span>{t.pair ? pipeLength(t.pair.supplyLength, units) : '—'}</span>
+                  <span>{t.pair ? pipeLength(t.pair.returnLength, units) : '—'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {mains.warnings.map((w) => (
+            <p className="issue" key={w}>
+              {w}
+            </p>
+          ))}
+          {mains.branches.length > 0 && (
+            <p>
+              Plan lengths exclude risers and fittings. Boiler lines are separate from loop lengths and
+              coils.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
 export function PipingPanel(props: PanelProps) {
   const {
     plan,
@@ -365,6 +454,7 @@ export function PipingPanel(props: PanelProps) {
     groups.reduce((n, r) => n + (r.total ?? 0), 0)
   return (
     <div className="pipingPanel">
+      <BoilerPanel {...props} />
       <section>
         <div className="heading">
           <h2>Manifolds</h2>

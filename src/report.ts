@@ -83,7 +83,8 @@ export function takeoff(
     reserve > 100
   )
     throw Error('Check coil length and reserve.')
-  const stats = coverage(allShapes(plan))
+  const mains = schedule.mains
+  const stats = coverage([...allShapes(plan), ...(mains?.masks ?? [])])
   const manifolds = (plan.manifolds ?? []).map((m, i) => ({
     ...m,
     ref: 'M' + (i + 1),
@@ -91,7 +92,7 @@ export function takeoff(
     used: schedule.banks.get(m.id)?.filter(Boolean).length ?? 0,
     connected: 0,
   }))
-  const warnings: string[] = []
+  const warnings: string[] = [...(mains?.warnings ?? [])]
   if (stats.remaining > 0.01)
     warnings.push(area(stats.remaining, units) + ' of available floor is outside heating groups.')
   const stock = new Map<
@@ -196,6 +197,7 @@ export function takeoff(
   const total = materials.reduce((n, m) => n + m.estimate, 0)
   const required = materials.reduce((n, m) => n + m.required, 0)
   return {
+    mains,
     required,
     runs,
     stats,
@@ -333,6 +335,28 @@ export function materialCSV(report: Takeoff) {
       'each',
       m.name + ' · ' + m.ports + ' ports · ' + m.used + ' assigned',
     ])
+  if (report.mains) {
+    const { boiler, branches } = report.mains
+    rows.push([
+      'Boiler',
+      'B',
+      1,
+      'each',
+      smallLength(boiler.spacing, units) +
+        ' ' +
+        smallUnit(units) +
+        ' centers, ' +
+        smallLength(boiler.clearance, units) +
+        ' ' +
+        smallUnit(units) +
+        ' side clearance',
+    ])
+    for (const { ref, pair } of branches)
+      if (pair) {
+        rows.push(['Boiler supply', ref, rounded(pair.supplyLength, units), units, 'Plan length only'])
+        rows.push(['Boiler return', ref, rounded(pair.returnLength, units), units, 'Plan length only'])
+      }
+  }
   for (const message of report.warnings) rows.push(['Review', '', '', '', message])
   return csv(rows)
 }

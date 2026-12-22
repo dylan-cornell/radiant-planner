@@ -1,3 +1,4 @@
+import { BoilerLayer } from './BoilerLayer.tsx'
 import { useId } from 'react'
 import { clearancePaths, vertices } from './geometry.ts'
 import type { Plan, Point, Units } from './model.ts'
@@ -126,6 +127,7 @@ export function FieldDrawing({ plan, job, run, lines, active, pick, view, phase 
             />
           </g>
         ))}
+      <BoilerLayer mains={job.report.mains} c={{ x: tx, y: ty, s }} compact />
       {context &&
         job.runs.map((r) =>
           r === run ? null : (

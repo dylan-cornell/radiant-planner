@@ -133,6 +133,11 @@ export function RoutePreview({
           </button>
         </div>
       )}
+      {schedule.mains?.warnings.map((w) => (
+        <p key={w} className="issue">
+          {w}
+        </p>
+      ))}
       <Diagram plan={plan} added={[]} routes={routes} focus={focus} />
       <div className="routeLegend">
         <span>Supply</span>

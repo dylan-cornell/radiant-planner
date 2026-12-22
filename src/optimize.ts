@@ -1,3 +1,4 @@
+import { reserved, boilerLines } from './boiler.ts'
 import { touchingSplit } from './contact.ts'
 import { touches } from './connections.ts'
 import { coverage, spacingGaps, palette } from './geometry.ts'
@@ -13,7 +14,7 @@ export type Search = { plan: Plan; tolerance: number; reshape: boolean; fill: bo
 export function evaluate(plan: Plan, adjusted = false) {
   const zones = plan.zones ?? []
   const routes = generateRoutes(schedule(plan, coverage(zones).usable), zones, plan.routing ?? 'spiral')
-  const issues: string[] = []
+  const issues: string[] = [...(boilerLines(plan)?.warnings ?? [])]
   const banks = (plan.manifolds ?? [])
     .map((m, i) => {
       const lengths = routes
@@ -48,7 +49,7 @@ export function evaluate(plan: Plan, adjusted = false) {
     if (reason) issues.push(group.name + ' · ' + reason)
   }
   const gaps = spacingGaps(
-    allShapes(plan),
+    [...allShapes(plan), ...reserved(plan)],
     routes.map((r) => ({
       spacing: r.row.group.lock?.spacing ?? r.row.pex.spacing,
       paths: r.loops.flatMap((l) => [l.trace, ...l.leads]),

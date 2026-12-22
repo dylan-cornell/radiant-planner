@@ -1,3 +1,5 @@
+import { BoilerLayer } from './BoilerLayer.tsx'
+import { boilerLines } from './boiler.ts'
 import { useRef, useState, useMemo, useLayoutEffect } from 'react'
 import {
   ArrowDown,
@@ -250,6 +252,9 @@ export function LoopEditor({
                 <polygon points={poly(vertices(z))} fill="#de8a86" />
               </g>
             ))}
+          <g transform={'scale(' + r / 14 + ')'}>
+            <BoilerLayer mains={boilerLines(plan)} c={{ x: 0, y: 0, s: 14 / r }} compact />
+          </g>
           <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={r * 0.31}>
             {routes
               .flatMap((r) =>

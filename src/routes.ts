@@ -1,6 +1,7 @@
+import { overlaps } from './boiler.ts'
 import { crossesFloor, feedConflict } from './crossings.ts'
 import { perimeterRuns, corridors, spiral, snake } from './corridor.ts'
-import { connectionRegion, footprint, routingArea, vertices, reshape } from './geometry.ts'
+import { connectionRegion, footprint, routingArea, vertices, reshape, spacingGaps } from './geometry.ts'
 import type { RouteLock } from './manual.ts'
 import type { Pattern, Point, Room } from './model.ts'
 import type { CircuitPlan, Schedule } from './piping.ts'
@@ -335,7 +336,7 @@ function disconnect(l: Loop, row: CircuitPlan) {
 // Rank measured circuits, including the two leads and end allowances. Validate
 // shifted fans against every pass and every other feed before accepting them.
 function rankFields(choices: Loop[][], row: CircuitPlan) {
-  const { goal, tolerance } = row.optimization!
+  const { goal, tolerance } = row.optimization ?? { goal: 'coverage', tolerance: 10 }
   const options = choices
     .filter((ls) => ls.length && !ls.some((l) => l.blocked))
     .map((loops) => {
@@ -397,8 +398,44 @@ export function field(
       r.y + r.h + c > g.y
     )
   })
-  const regular = (!g.points || Math.abs(footprint(g) - g.w * g.h) < 1e-6) && !blocked.length
-  const pattern = regular ? preferred : 'serpentine'
+  const mains = row.reserved?.filter((r) => overlaps(g, r)) ?? []
+  const rectangle = !g.points || Math.abs(footprint(g) - g.w * g.h) < 1e-6
+  const corners = blocked.map((q) => {
+    const c = q.clearance ?? 0
+    return { ...q, x: q.x - c, y: q.y - c, w: q.w + 2 * c, h: q.h + 2 * c }
+  })
+  const sideGap = row.pex.spacing * 2
+  const nearCorner = corners.every(
+    (q) =>
+      Math.min(q.x - g.x, g.x + g.w - q.x - q.w) <= sideGap &&
+      Math.min(q.y - g.y, g.y + g.h - q.y - q.h) <= sideGap,
+  )
+  const regular = rectangle && !mains.length && !blocked.length
+  const pattern = rectangle ? preferred : 'serpentine'
+  if (!regular && nearCorner && rectangle && count && count <= maxPorts && row.manifold) {
+    const free = pathInside(connectionRegion([g], [...blocked, ...mains], 0).free)
+    const choices: Loop[][] = []
+    const shifts =
+      count > 1 && count <= 16 && row.floor / row.pex.spacing < 12000
+        ? [0, -0.5, 0.5, -1, 1, -1.5, 1.5]
+        : [0]
+    for (const step of shifts)
+      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, corners)) {
+        if (runs.reduce((n, r) => n + r.points.length, 0) > budget) continue
+        const ls = runs.map(({ points, leads }, i) => loop(points, row, i, connect, leads))
+        if (ls.every((l) => free(l.points) && l.bends.every(free) && l.leads.every(free)))
+          choices.push(ls)
+      }
+    const best = rankFields(choices, row)
+    if (best)
+      return {
+        regular: true,
+        pattern,
+        loops: best,
+        size: best.reduce((n, l) => n + l.points.length, 0),
+      }
+  }
+  blocked.push(...mains)
   if (count > maxPorts) throw Error('More than 48 loops required. Split this group.')
   if (regular && count && row.manifold) {
     if (row.optimization) {
@@ -480,7 +517,7 @@ export function field(
   }
   const base = build(points)
   let loops = base
-  if (row.optimization && !regular && row.manifold && count && count <= 16) {
+  if (row.optimization && !regular && row.manifold && count && count <= 16 && !mains.length) {
     const choices = [base]
     const local = pathInside(connectionRegion([g], blocked, 0).free)
     for (const transpose of [false, true])
@@ -501,7 +538,12 @@ export function field(
       }
     loops = rankFields(choices, row) ?? base
   }
-  return { regular, pattern, loops, size: loops.reduce((n, l) => n + l.points.length, 0) }
+  return {
+    regular,
+    pattern: regular ? pattern : 'serpentine',
+    loops,
+    size: loops.reduce((n, l) => n + l.points.length, 0),
+  }
 }
 
 export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pattern): Route[] {
@@ -525,6 +567,26 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
       if (!loops.length && row.count)
         issues.push('No passes fit. Review spacing, clearances or group width.')
       if (loops.length) {
+        if (regular && (row.reserved?.length || zones.some((z) => z.kind === 'keepout'))) {
+          const gaps = spacingGaps(
+            [
+              { ...row.group, kind: undefined },
+              ...zones.filter((q) => q.kind === 'keepout'),
+              ...(row.reserved ?? []),
+            ],
+            [
+              {
+                spacing: row.group.lock?.spacing ?? row.pex.spacing,
+                paths: loops.flatMap((l) => [l.trace, ...l.leads]),
+              },
+            ],
+          )
+          if (gaps.area > gaps.usable * 0.1)
+            issues.push(
+              Math.round((100 * gaps.area) / gaps.usable) +
+                '% of usable group area has spacing gaps. Check Show gaps in Optimize routes.',
+            )
+        }
         if (!regular)
           issues.push('Irregular area uses serpentine passes. Check gaps, turns and separate runs.')
         if (loops.length !== row.count)

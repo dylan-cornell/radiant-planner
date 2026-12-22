@@ -262,6 +262,7 @@ export function connectionRegion(
   zones: Room[],
   margin: number,
   lanes: { group: Room; inset: number }[] = [],
+  reserved: Room[] = [],
 ) {
   const resize = (paths: C.Paths, delta: number) => {
     const engine = new C.ClipperOffset(2, 0.02 * scale),
@@ -278,7 +279,7 @@ export function connectionRegion(
   return {
     floor: outlines(floor),
     blocked: outlines(blocked),
-    free: outlines(clip(resize(floor, -margin), [...blocked, ...heated])),
+    free: outlines(clip(resize(floor, -margin), [...blocked, ...heated, ...reserved.map(path)])),
   }
 }
 

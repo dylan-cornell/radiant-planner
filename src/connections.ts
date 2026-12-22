@@ -1,3 +1,4 @@
+import { reserved } from './boiler.ts'
 import { avoidRuns, connectionRegion, containsPoint, clearPoint } from './geometry.ts'
 import type { Point, Plan, Room } from './model.ts'
 import type { Manifold } from './piping.ts'
@@ -138,25 +139,26 @@ export function touches(group: Room, m: Manifold, zones: Room[]) {
 // Restrict both legs to the same group, including when the floor is concave.
 // Cache the graphs only for this revision of the plan.
 export function connectionPlanner(plan: Plan, defaultSpacing: number): Planner {
-  if (!requiresContact(plan)) return forFloor(plan, defaultSpacing)
+  const mains = reserved(plan)
+  if (!requiresContact(plan)) return forFloor(plan, defaultSpacing, mains)
   const graphs = new Map<Room, ReturnType<typeof forFloor>>()
   const blocked = plan.zones?.filter((z) => z.kind === 'keepout') ?? []
   return (m, end, toward, spacing, side, group, runs) => {
     if (!graphs.has(group))
       graphs.set(
         group,
-        forFloor({ ...plan, rooms: [group], zones: [...blocked, group] }, defaultSpacing, true),
+        forFloor({ ...plan, rooms: [group], zones: [...blocked, group] }, defaultSpacing, mains, true),
       )
     return graphs.get(group)!(m, end, toward, spacing, side, group, runs)
   }
 }
-function forFloor(plan: Plan, defaultSpacing: number, local = false) {
+function forFloor(plan: Plan, defaultSpacing: number, mains: Room[], local = false) {
   const zones = plan.zones ?? []
   const groups = zones.filter((g) => g.kind === 'group')
   const spacing = (g: Room) => g.assignment?.pex?.spacing ?? defaultSpacing
   const minPitch = Math.min(defaultSpacing, ...groups.map(spacing))
   const margin = Math.min(0.35, minPitch * 0.08)
-  const region = connectionRegion(plan.rooms, zones, margin)
+  const region = connectionRegion(plan.rooms, zones, margin, [], mains)
   const base = network(region.free)
   const floor = edgesOf(region.floor),
     blocks = region.blocked.map((r) => edgesOf([r]))
@@ -164,7 +166,7 @@ function forFloor(plan: Plan, defaultSpacing: number, local = false) {
   // perimeter strip. These offsets are for planning, not pipe clearances.
   const channels = [0.34, 0.19].map((fraction) => {
     const masks = groups.map((group) => ({ group, inset: spacing(group) * fraction }))
-    const region = connectionRegion(plan.rooms, zones, margin, masks)
+    const region = connectionRegion(plan.rooms, zones, margin, masks, mains)
     return { fraction, graph: network(region.free) }
   })
   const origins = new Map<string, ReturnType<typeof prepare>>()

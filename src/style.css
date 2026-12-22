@@ -1831,3 +1831,59 @@ aside {
     padding: 0 8px;
   }
 }
+.boiler .stage {
+  cursor: crosshair;
+}
+.tools button[aria-label='Boiler'] svg {
+  color: #a74416;
+}
+.boilerSettings .heading button[title] {
+  margin-left: 8px;
+  color: #a72c32;
+  min-width: 32px;
+}
+.boilerSettings .mainLengths {
+  margin-top: 12px;
+  font-size: 12px;
+}
+.mainLengths > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+  text-align: right;
+}
+.mainLengths > div > :first-child {
+  text-align: left;
+}
+.mainLengths > div > :nth-child(2) {
+  color: #ae3318;
+}
+.mainLengths > div > :nth-child(3) {
+  color: #144fbd;
+}
+.boilerSettings .pexFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 1071px) and (max-width: 1190px) {
+  .tools button {
+    padding: 0 5px;
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .tools button {
+    font-size: clamp(8px, 2.12vw, 10px);
+  }
+  .tools button[aria-label='Manifold'],
+  .tools button[aria-label='Keep-out'] {
+    flex: 1.26;
+  }
+}
+@media (max-width: 365px) {
+  .tools button span {
+    display: none;
+  }
+}

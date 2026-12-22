@@ -1,3 +1,5 @@
+import { boilerLines, reserved, type Mains } from './boiler.ts'
+import { coverage } from './geometry.ts'
 import type { Plan, Room, Point, Units } from './model.ts'
 import { lockProblem } from './manual.ts'
 import { field, lockedLoops, maxPorts } from './routes.ts'
@@ -90,6 +92,7 @@ export function estimate(net: number, pex: Pex, distance: number) {
 type Port = { group: Room; loop: number }
 export type CircuitPlan = ReturnType<typeof estimate> & {
   group: Room
+  reserved?: Room[]
   pex: Pex
   manifold?: Manifold
   ports: number[]
@@ -98,6 +101,7 @@ export type CircuitPlan = ReturnType<typeof estimate> & {
   warning: string
 }
 export type Schedule = {
+  mains?: Mains
   connect: Planner
   groups: CircuitPlan[]
   banks: Map<string, (Port | null)[]>
@@ -111,6 +115,7 @@ export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold
   const row: CircuitPlan = {
     group,
     pex,
+    reserved: reserved(plan),
     optimization: plan.optimization,
     manifold,
     ports: [],
@@ -161,6 +166,8 @@ export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold
 }
 
 export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
+  const mains = boilerLines(plan)
+  if (mains) usable = coverage([...(plan.zones ?? []), ...mains.masks]).usable
   const connect: Planner = plan.manifolds?.length
     ? connectionPlanner(plan, plan.pex?.spacing ?? defaults.spacing)
     : () => undefined
@@ -173,6 +180,7 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
       return {
         group,
         pex,
+        reserved: reserved(plan),
         optimization: plan.optimization,
         ports: [],
         warning: '',
@@ -299,7 +307,16 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
           ? options[0].reason
           : options.every((o) => !o.count)
             ? 'Connection lengths exceed the loop limit.'
-            : 'No single manifold has enough free ports within the loop limit.'
+            : 'No single manifold has enough free ports within the loop limit.' +
+              (options.length === 1
+                ? ' ' +
+                  options[0].manifold.name +
+                  ' needs ' +
+                  options[0].count +
+                  ' free ports and has ' +
+                  banks.get(options[0].manifold.id)!.filter((p) => !p).length +
+                  '.'
+                : '')
       continue
     }
     Object.assign(row, choice)
@@ -316,5 +333,5 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
       else row.warning = 'No manifold assigned.'
     }
   }
-  return { groups, banks, connect }
+  return { groups, banks, connect, mains }
 }

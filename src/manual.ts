@@ -1,3 +1,4 @@
+import { reserved } from './boiler.ts'
 import { lockedLoops } from './routes.ts'
 import type { Pattern, Plan, Point, Room } from './model.ts'
 import type { Loop, Route } from './routes.ts'
@@ -114,7 +115,7 @@ function pathProblem(ps: Point[], floor: boolean) {
 export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
   const m = plan.manifolds?.find((m) => m.id === lock.manifold)
   if (lock.manifold && !m) return 'The locked manifold was removed.'
-  const zones = plan.zones ?? []
+  const zones = [...(plan.zones ?? []), ...reserved(plan)]
   const local = pathInside(connectionRegion([group], zones, 0).free)
   const feeds = requiresContact(plan) ? local : pathInside(connectionRegion(plan.rooms, zones, 0).free)
   const previous: Point[][] = []
@@ -122,7 +123,10 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
     const issue = pathProblem(l.points, true)
     if (issue) return issue
     if (!local(l.points) || l.bends.some((chord) => !local(chord)))
-      return 'Floor tubing leaves the group or enters a keep-out or its clearance.'
+      return (
+        'Floor tubing leaves the group or enters a keep-out or its clearance.' +
+        (plan.boiler ? ' Check boiler lines.' : '')
+      )
     const others = loops.slice(0, i)
     if (
       crossesFloor(l.points, l.start, others) ||
@@ -136,7 +140,11 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
       if (distance(outward.at(-1)!, terminal) > 1e-6) return 'A feed is detached from its floor run.'
       const error = pathProblem(path, false)
       if (error) return error
-      if (!feeds(path)) return 'A feed leaves the allowed area or enters a keep-out.'
+      if (!feeds(path))
+        return (
+          'A feed leaves the allowed area or enters a keep-out.' +
+          (plan.boiler ? ' Check boiler lines.' : '')
+        )
       if (crossesFloor(path, terminal, loops)) return 'A feed crosses a floor run.'
       if (previous.some((p) => feedConflict(p, outward)))
         return 'Two feeds cross or overlap away from the manifold.'

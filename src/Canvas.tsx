@@ -1,3 +1,5 @@
+import { BoilerLayer } from './BoilerLayer.tsx'
+import { boilerId } from './boiler.ts'
 import { RouteLayer } from './RouteLayer.tsx'
 import type { Route } from './routes.ts'
 import type { Manifold, Schedule } from './piping.ts'
@@ -15,6 +17,7 @@ import {
 import { useState, useLayoutEffect, useRef, useImperativeHandle } from 'react'
 import type { PointerEvent as PE, Ref } from 'react'
 import {
+  Heater,
   Plus,
   Minus,
   Maximize,
@@ -33,7 +36,16 @@ import {
 import { area, bottom, bounds, clamp, length, near, resize, right, problem } from './model.ts'
 import type { Room, Point, Units, Opening, Side } from './model.ts'
 
-export type Tool = 'manifold' | 'polygon' | 'group' | 'keepout' | 'select' | 'draw' | 'pan' | 'measure'
+export type Tool =
+  | 'boiler'
+  | 'manifold'
+  | 'polygon'
+  | 'group'
+  | 'keepout'
+  | 'select'
+  | 'draw'
+  | 'pan'
+  | 'measure'
 export type CanvasHandle = {
   fit: (rooms: Room[], manifolds?: Manifold[]) => void
   exportSVG: () => string
@@ -45,6 +57,7 @@ type Props = {
   manifolds: Manifold[]
   schedule: Schedule
   active: string
+  placeBoiler: (pos: Point) => void
   place: (pos: Point, manifold?: Manifold) => void
 
   heating: boolean
@@ -64,8 +77,9 @@ type Props = {
 }
 type Camera = Point & { s: number }
 type Gesture = {
+  boiler?: Point
   manifold?: Manifold
-  op: 'manifold' | 'trace' | 'pan' | 'drag' | 'draw' | 'measure' | 'pinch'
+  op: 'boiler' | 'manifold' | 'trace' | 'pan' | 'drag' | 'draw' | 'measure' | 'pinch'
   start: Point
   cam: Camera
   room?: Room
@@ -204,6 +218,7 @@ function ShapeLabel({
   )
 }
 function PlanDrawing({
+  mains,
   sheet,
   routes,
   focus,
@@ -220,6 +235,7 @@ function PlanDrawing({
   interactive = true,
 }: {
   routes?: Route[]
+  mains?: Schedule['mains']
   sheet?: string
   focus?: string
   labels?: Map<string, string>
@@ -244,7 +260,7 @@ function PlanDrawing({
     .sort((a, b) => Number(a.r.kind === 'keepout') - Number(b.r.kind === 'keepout'))
   const blocked = zones.map((b) => b.r).filter((r) => r.kind === 'keepout')
   const hatch = sheet ?? (printing ? 'print-stripes' : 'stripes')
-  const net = heating ? coverage(rooms).usable : undefined
+  const net = heating ? coverage([...rooms, ...(mains?.masks ?? [])]).usable : undefined
   return (
     <>
       <defs>
@@ -718,6 +734,7 @@ export function SheetDrawing({
       aria-label={detail ? 'Detail for ' + detail.name : 'Dimensioned layout'}
     >
       <PlanDrawing
+        mains={schedule.mains}
         sheet={'sheet-hatch-' + (detail ? manifolds.indexOf(detail) + 1 : 0)}
         printing
         rooms={shapes}
@@ -731,6 +748,7 @@ export function SheetDrawing({
         onDown={() => {}}
         edit={() => {}}
       />
+      <BoilerLayer mains={schedule.mains} c={c} only={detail?.id} />
       <ManifoldLayer items={manifolds} c={c} schedule={schedule} only={detail?.id} />
     </svg>
   )
@@ -742,6 +760,7 @@ export function Canvas({
   manifolds,
   schedule,
   active,
+  placeBoiler,
   place,
   heating,
   rooms,
@@ -800,6 +819,7 @@ export function Canvas({
   const current = useRef<Gesture | undefined>(undefined),
     points = useRef(new Map<number, Point>())
   const draft = useRef<Room[] | undefined>(undefined)
+  const [boilerPreview, previewBoiler] = useState<Point>()
   const [marker, setMarker] = useState<Manifold>()
   const manifoldRef = useRef(manifolds)
   manifoldRef.current = manifolds
@@ -811,6 +831,7 @@ export function Canvas({
     setBox({ w, h })
   }
   function cancel() {
+    previewBoiler(undefined)
     setMarker(undefined)
     setTrace([])
     aim(undefined)
@@ -883,6 +904,7 @@ export function Canvas({
     map.set(e.pointerId, p)
     if (map.size > 1) {
       const [a, b] = map.values()
+      previewBoiler(undefined)
       setMarker(undefined)
       current.current = { op: 'pinch', cam, start: mid(a, b), dist: distance(a, b) || 1 }
       draft.current = undefined
@@ -938,6 +960,10 @@ export function Canvas({
     if (!draft.current && distance(p, g.start) < 3) return
     const a = align(world(g.start, g.cam)),
       b = align(world(p, g.cam))
+    if (g.op === 'boiler') {
+      if (g.boiler) previewBoiler(align({ x: g.boiler.x + dx / g.cam.s, y: g.boiler.y + dy / g.cam.s }))
+      return
+    }
     if (g.op === 'manifold') {
       const m = g.manifold
       if (m) setMarker({ ...m, ...align({ x: m.x + dx / g.cam.s, y: m.y + dy / g.cam.s }) })
@@ -1000,6 +1026,14 @@ export function Canvas({
     const g = current.current
     if (!g || !points.current.delete(e.pointerId)) return
     if (points.current.size) return
+    if (g.op === 'boiler') {
+      if (!g.boiler) placeBoiler(align(world(pixel(e), g.cam)))
+      else if (boilerPreview) placeBoiler(boilerPreview)
+      else select(boilerId)
+      previewBoiler(undefined)
+      current.current = undefined
+      return
+    }
     if (g.op === 'manifold') {
       if (!g.manifold) place(align(world(pixel(e), g.cam)))
       else if (marker) place(marker, g.manifold)
@@ -1059,6 +1093,9 @@ export function Canvas({
         onPointerDown={(e) => down(e)}
         onPointerMove={move}
         onPointerUp={up}
+        // A placement can immediately open a sheet under the finger.
+        // All drawing gestures already use pointer events.
+        onTouchEnd={(e) => e.preventDefault()}
         onPointerCancel={cancel}
         aria-label="Floor plan"
       >
@@ -1086,6 +1123,7 @@ export function Canvas({
         <rect width="100%" height="100%" fill="url(#grid4)" />
         <g className={invalid ? 'invalid' : ''}>
           <PlanDrawing
+            mains={schedule.mains}
             rooms={show}
             routes={piping ? routes : undefined}
             focus={active}
@@ -1106,6 +1144,26 @@ export function Canvas({
             interactive={!piping && tool === 'select' && !points.current.size}
           />
         </g>
+        <BoilerLayer
+          mains={schedule.mains}
+          c={cam}
+          active={piping && active === boilerId}
+          preview={boilerPreview}
+          down={
+            piping && tool === 'select'
+              ? (e) => {
+                  down(e)
+                  if (points.current.size !== 1 || e.button !== 0) return
+                  current.current = {
+                    op: 'boiler',
+                    start: pixel(e),
+                    cam,
+                    boiler: schedule.mains?.boiler,
+                  }
+                }
+              : undefined
+          }
+        />
         <ManifoldLayer
           items={manifolds.map((m) => (marker?.id === m.id ? marker : m))}
           c={cam}
@@ -1173,6 +1231,7 @@ export function Canvas({
             ['group', Flame, 'Group', 'G'],
             ['keepout', Ban, 'Keep-out', 'K'],
             ['manifold', SlidersVertical, 'Manifold', 'B'],
+            ['boiler', Heater, 'Boiler', 'T'],
             ['measure', Ruler, 'Measure', 'M'],
           ] as const
         ).map(([name, Icon, label, key]) => (
@@ -1191,9 +1250,13 @@ export function Canvas({
           </button>
         ))}
       </div>
-      {tool === 'manifold' && (
+      {(tool === 'manifold' || tool === 'boiler') && (
         <div className="trace float">
-          <span>Tap the plan to place a manifold</span>
+          <span>
+            {tool === 'boiler'
+              ? 'Tap the floor or wall to position the boiler'
+              : 'Tap the plan to place a manifold'}
+          </span>
           <button title="Cancel placement" onClick={() => setTool('select')}>
             <X />
           </button>
@@ -1256,6 +1319,7 @@ export function Canvas({
       >
         <rect width="1400" height="1000" fill="white" />
         <PlanDrawing
+          mains={schedule.mains}
           rooms={rooms}
           heating={rooms.some((r) => r.kind)}
           printing
@@ -1275,6 +1339,7 @@ export function Canvas({
               : 'Estimated loops only · Verify actual routes, lengths and available ports before installation.'}
           </text>
         )}
+        <BoilerLayer mains={schedule.mains} c={svgView} />
         <ManifoldLayer items={manifolds} c={svgView} schedule={schedule} printing />
       </svg>
     </section>

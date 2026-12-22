@@ -1,3 +1,4 @@
+import { reserved } from './boiler.ts'
 import { useEffect, useState, useMemo } from 'react'
 import { ArrowLeft, Check, ZoomIn, ZoomOut } from 'lucide-react'
 import { Diagram } from './GroupPreview.tsx'
@@ -49,7 +50,7 @@ export function OptimizePreview({ plan, units, choose, back }: Props) {
   const [selected, select] = useState(0)
   const [highlight, setHighlight] = useState(true)
   const [zoom, setZoom] = useState(false)
-  const free = useMemo(() => coverage(allShapes(plan)).remaining, [plan])
+  const free = useMemo(() => coverage([...allShapes(plan), ...reserved(plan)]).remaining, [plan])
   const canSplit = plan.zones?.some(
     (g) =>
       g.kind === 'group' &&

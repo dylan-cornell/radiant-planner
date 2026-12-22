@@ -211,6 +211,25 @@ function Materials({ data, routed }: { data: Takeoff; routed: boolean }) {
           />
         </>
       )}
+      {data.mains && (
+        <>
+          <h3>Boiler supply and return</h3>
+          <MaterialTable
+            headers={['Manifold', 'Supply', 'Return', 'Total']}
+            rows={data.mains.branches.map(({ ref, name, pair }) => [
+              ref + ' · ' + name,
+              pair ? stock(pair.supplyLength) : 'Unrouted',
+              pair ? stock(pair.returnLength) : '—',
+              pair ? stock(pair.supplyLength + pair.returnLength) : '—',
+            ])}
+          />
+          <p>
+            {smallLength(data.mains.boiler.spacing, units)} {smallUnit(units)} centers ·{' '}
+            {smallLength(data.mains.boiler.clearance, units)} {smallUnit(units)} side clearance. Plan
+            lengths exclude risers and fittings. Order separately from floor coils.
+          </p>
+        </>
+      )}
       {!!manifolds.length && (
         <>
           <h3>Manifolds &amp; connections</h3>
@@ -322,7 +341,7 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
   const ms = plan.manifolds ?? []
   const b = bounds(plan.rooms)
   const draft = !routes
-  const canExport = !!schedule.groups.length
+  const canExport = !!schedule.groups.length || !!schedule.mains
   const date = new Intl.DateTimeFormat('en', {
     month: 'short',
     day: 'numeric',
@@ -405,14 +424,14 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
       </div>
       <div className="reportScroll" ref={scroller}>
         <div className="reportBody">
-          {(!canExport || draft) && (
+          {(!schedule.groups.length || draft) && (
             <div className="reportNote screenOnly">
               <span>
-                {canExport
+                {schedule.groups.length > 0
                   ? 'Choose Routes → Show on plan for numbered loops and a coil plan.'
                   : 'Create heating groups to estimate tubing and generate a loop schedule.'}
               </span>
-              {canExport && <button onClick={openRoutes}>Open Routes</button>}
+              {schedule.groups.length > 0 && <button onClick={openRoutes}>Open Routes</button>}
             </div>
           )}
           {tab === 2 && routes && (
@@ -505,6 +524,7 @@ export function Report({ plan, units, schedule, routes, close, openRoutes, downl
                       />
                     </div>
                     <div className="drawingKey">
+                      {data.mains && <span>B · Boiler pair in amber</span>}
                       {routes && (
                         <>
                           <span className="supplyKey">Supply</span>

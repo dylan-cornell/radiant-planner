@@ -1,3 +1,4 @@
+import { validBoiler, type Boiler } from './boiler.ts'
 import { validLog } from './installation.ts'
 import type { Installation } from './installation.ts'
 import { validLock } from './manual.ts'
@@ -25,6 +26,7 @@ export type Room = Point & {
 export type Pattern = 'spiral' | 'serpentine'
 export type Optimization = { goal: 'balance' | 'coverage' | 'feeds'; tolerance: number }
 export type Plan = {
+  boiler?: Boiler
   installation?: Installation
   optimization?: Optimization
   requireContact?: boolean
@@ -190,6 +192,7 @@ export function readPlan(data: unknown): Plan {
     typeof p.name !== 'string' ||
     (p.requireContact !== undefined && typeof p.requireContact !== 'boolean') ||
     (p.routing !== undefined && p.routing !== 'spiral' && p.routing !== 'serpentine') ||
+    (p.boiler !== undefined && !validBoiler(p.boiler)) ||
     (p.installation !== undefined && !validLog(p.installation)) ||
     (p.optimization !== undefined &&
       (!p.optimization ||

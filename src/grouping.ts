@@ -1,3 +1,4 @@
+import { reserved } from './boiler.ts'
 import {
   coverage,
   availableOutlines,
@@ -56,7 +57,8 @@ function partition(
   limit: number,
   maxDepth: number,
 ): Room[] {
-  const net = (s: Room) => coverage([s, ...blocked]).usable.get(s.id) ?? 0
+  const mains = reserved(plan)
+  const net = (s: Room) => coverage([s, ...blocked, ...mains]).usable.get(s.id) ?? 0
   function visit(s: Room, budget: number, depth: number): Room[] {
     const area = net(s)
     if (!area) return []
@@ -182,7 +184,7 @@ function generate(plan: Plan, options: GroupOptions, maxDepth: number) {
   const shapes = allShapes(proposed)
   const error = problem(shapes)
   if (error) throw Error(error)
-  const stats = coverage(shapes)
+  const stats = coverage([...shapes, ...reserved(proposed)])
   const circuits = schedule(proposed, stats.usable)
   return { proposed, added, stats, circuits, existing }
 }

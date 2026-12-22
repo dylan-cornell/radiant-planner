@@ -1,4 +1,4 @@
-import type { Point, Pattern } from './model.ts'
+import type { Point, Pattern, Room } from './model.ts'
 import type { CircuitPlan } from './piping.ts'
 
 // Alternate nested turns between the inward and outward legs. The last
@@ -40,7 +40,13 @@ type Run = { points: Point[]; leads: Point[][] }
 
 // Work in coordinates relative to the manifold, with the feed corridor
 // along the local y axis. Each bank of strips opens onto its own side.
-export function* corridors(row: CircuitPlan, pattern: Pattern, shift = 0) {
+export function* corridors(
+  row: CircuitPlan,
+  pattern: Pattern,
+  shift = 0,
+  mains: Room[] = [],
+  corners: Room[] = [],
+) {
   const {
     group: g,
     manifold: m,
@@ -53,8 +59,7 @@ export function* corridors(row: CircuitPlan, pattern: Pattern, shift = 0) {
     const left = (swap ? m.y - g.y : m.x - g.x) + shift
     const right = (swap ? g.h : g.w) - left
     if (shift && (count === 1 || Math.min(left, right) < 1.5 * s)) continue
-    const height = swap ? g.w : g.h
-    const top = swap ? g.x - m.x : g.y - m.y
+
     const world = (x: number, y: number) => ({
       x: m.x + (swap ? y : x + shift),
       y: m.y + (swap ? x + shift : y),
@@ -62,6 +67,34 @@ export function* corridors(row: CircuitPlan, pattern: Pattern, shift = 0) {
 
     function bank(span: number, side: number, n: number): Run[] {
       if (!n) return []
+      let height = swap ? g.w : g.h
+      let top = swap ? g.x - m!.x : g.y - m!.y
+      let bottom = top + height
+      const obstacles = []
+      // Project each exclusion onto this side of the feed corridor.
+      // Shorten only the strips behind a corner keep-out. The other
+      // side retains the full wall length.
+      let exit = 0
+      for (const q of [...corners, ...mains]) {
+        const x = (swap ? q.y - m!.y : q.x - m!.x) - shift,
+          y = swap ? q.x - m!.x : q.y - m!.y
+        const edge = x + (swap ? q.h : q.w),
+          end = y + (swap ? q.w : q.h)
+        const far = side > 0 ? edge : -x,
+          near = side > 0 ? x : -edge
+        if (far <= 0 || near >= span) continue
+        const transverse = far > span * 0.25 || (near >= 0 && end - y <= 2 * s)
+        if (corners.includes(q) || transverse) {
+          if (y - top < bottom - end) {
+            top = Math.max(top, end)
+            if (near <= 0) exit = Math.max(exit, end)
+          } else {
+            bottom = Math.min(bottom, y)
+            if (near <= 0) exit = Math.min(exit, y)
+          }
+        } else obstacles.push({ far, y, end })
+      }
+      height = bottom - top
       // Allocate whole pairs across the bank, with the longer strips
       // nearest the manifold where their feeds are shortest.
       const pairs = Math.floor(height / (2 * s) + 1e-9)
@@ -86,12 +119,29 @@ export function* corridors(row: CircuitPlan, pattern: Pattern, shift = 0) {
       const offsets = new Map<number, number>()
       const targets = strips.flatMap(({ y, next }) => [y, next])
       for (const sign of [-1, 1]) {
-        const ordered = targets.filter((y) => sign * y > 1e-7).sort((a, b) => sign * (b - a))
-        const fan = Math.min(Math.abs(ordered.at(-1) ?? 0) / 2, pitch * ordered.length)
+        const lip = Math.max(
+          0,
+          ...obstacles
+            .filter((o) => (sign > 0 ? o.end > 0 && o.y <= 0 : o.y < 0 && o.end >= 0))
+            .map((o) => o.far),
+        )
+        const ordered = targets
+          .filter((y) => sign * y > 1e-7 || (lip && Math.abs(y) < 1e-7))
+          .sort((a, b) => sign * (b - a))
+        const fan = Math.min(
+          (Math.abs(ordered.at(-1) ?? 0) - Math.abs(exit)) / 2,
+          pitch * ordered.length,
+        )
         ordered.forEach((y, i) => {
-          const offset = (i + 1) * pitch
+          const offset = lip + (i + 1) * pitch
           offsets.set(y, offset)
-          lanes.set(y, [world(side * offset, sign * fan), world(side * offset, y)])
+          // A transverse supply ends at the manifold. Leave the opposite
+          // face in order before fanning out beyond its clearance.
+          const approach = exit
+            ? [world((-side * pitch * (ordered.length - i)) / (ordered.length + 1), exit)]
+            : []
+          const turn = lip ? (-sign * (i + 1) * pitch) / ordered.length : exit + sign * fan
+          lanes.set(y, [...approach, world(side * offset, turn), world(side * offset, y)])
         })
       }
       const runs: Run[] = []
@@ -99,6 +149,9 @@ export function* corridors(row: CircuitPlan, pattern: Pattern, shift = 0) {
         // Only reserve lanes that actually pass this strip.
         const last = y + sign * depth
         let inset = s / 2
+        for (const o of obstacles)
+          if (o.y < Math.max(y, last) + s / 2 && o.end > Math.min(y, last) - s / 2)
+            inset = Math.max(inset, o.far + s / 2)
         for (const [target, offset] of offsets) {
           if (target > 0 ? target >= Math.min(y, last) - 1e-7 : target <= Math.max(y, last) + 1e-7)
             inset = Math.max(inset, offset + pitch)
@@ -112,7 +165,9 @@ export function* corridors(row: CircuitPlan, pattern: Pattern, shift = 0) {
             ? (2 * Math.floor((width / s + 1 + 1e-8) / 2) - 1) * s
             : width
         const path =
-          pattern === 'spiral' ? spiral(reach, rows, s, !!row.optimization) : snake(reach, rows, s)
+          pattern === 'spiral'
+            ? spiral(reach, rows, s, !!row.optimization || !!corners.length || !!mains.length)
+            : snake(reach, rows, s)
 
         const points = path.map((p) =>
           world(side * (inset + (width - reach) / 2 + p.x), y + sign * p.y),

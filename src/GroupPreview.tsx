@@ -1,3 +1,5 @@
+import { BoilerLayer } from './BoilerLayer.tsx'
+import { boilerLines } from './boiler.ts'
 import { pipeLength } from './piping.ts'
 import { generateRoutes } from './routes.ts'
 import type { Route } from './routes.ts'
@@ -109,6 +111,7 @@ export function Diagram({
           leadsOnly={!!added.length}
         />
       )}
+      <BoilerLayer mains={boilerLines(plan)} c={{ x: x(0), y: y(0), s: scale }} compact />
       {added.map((g, i) => {
         const p = labelPoint(g, exclusions)
         if (!p || Math.min(g.w, g.h) * scale < 19) return null

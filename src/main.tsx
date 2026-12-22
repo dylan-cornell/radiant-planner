@@ -1,3 +1,4 @@
+import { reserved, boilerDefaults, boilerId } from './boiler.ts'
 import { Install } from './Install.tsx'
 import { Report } from './Report.tsx'
 import { GroupPreview } from './GroupPreview.tsx'
@@ -7,7 +8,7 @@ import { WandSparkles, Route as RouteIcon } from 'lucide-react'
 import { schedule, withoutManifold, maxManifolds } from './piping.ts'
 import type { Manifold } from './piping.ts'
 import { PipingPanel } from './PipingPanel.tsx'
-import { color, coverage, footprint, perimeter, palette, typeName } from './geometry.ts'
+import { containsPoint, color, coverage, footprint, perimeter, palette, typeName } from './geometry.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -178,11 +179,12 @@ function App() {
   const heating = layer !== 'rooms',
     piping = layer === 'piping'
   const manifolds = plan.manifolds ?? []
+  const selectedBoiler = piping && id === boilerId && plan.boiler
   const selectedManifold = manifolds.find((m) => m.id === id)
   const aside = useRef<HTMLElement>(null)
   useEffect(() => {
     if (aside.current) aside.current.scrollTop = 0
-  }, [layer])
+  }, [layer, selectedBoiler])
 
   const rooms = allShapes(plan),
     selected = rooms.find((r) => r.id === id)
@@ -191,7 +193,7 @@ function App() {
     plan.rooms.reduce((n, r) => n + footprint(r), 0),
     units,
   )
-  const stats = useMemo(() => coverage(allShapes(plan)), [plan])
+  const stats = useMemo(() => coverage([...allShapes(plan), ...reserved(plan)]), [plan])
   const circuits = useMemo(() => schedule(plan, stats.usable), [plan, stats])
   const routes = useMemo(
     () => (plan.routing ? generateRoutes(circuits, plan.zones ?? [], plan.routing) : undefined),
@@ -199,6 +201,7 @@ function App() {
   )
   const contactIssue = circuits.groups.find((r) => r.contactError && r.group.id === id)
   const routeAlert =
+    !!circuits.mains?.warnings.length ||
     circuits.groups.some((r) => r.contactError) ||
     routes?.some(
       (r) =>
@@ -220,6 +223,11 @@ function App() {
 
   const list = heating ? (plan.zones ?? []) : plan.rooms
   const changeTool = (v: Tool) => {
+    if (v === 'boiler') {
+      if (!plan.rooms.length) return notify('Draw a room before placing a boiler.')
+      setLayer('piping')
+      select('')
+    }
     if (v === 'manifold') {
       if (!plan.rooms.length) return notify('Draw a room before placing a manifold.')
       if (manifolds.length >= maxManifolds) return notify('This plan has reached the manifold limit.')
@@ -295,6 +303,11 @@ function App() {
     setPlan(p)
   }
   function remove() {
+    if (selectedBoiler) {
+      commit({ ...plan, boiler: undefined })
+      select('')
+      return
+    }
     if (selectedManifold) {
       commit(withoutManifold(plan, id))
       select('')
@@ -438,6 +451,7 @@ function App() {
       if (k === 'p') changeTool('polygon')
       if (k === 'g') changeTool('group')
       if (k === 'k') changeTool('keepout')
+      if (k === 't') changeTool('boiler')
       if (k === 'b') changeTool('manifold')
       if (k === 'h') changeTool('pan')
       if (k === 'm') changeTool('measure')
@@ -593,9 +607,21 @@ function App() {
           routes={routes}
           active={id}
           schedule={circuits}
+          placeBoiler={(pos) => {
+            if (!plan.rooms.some((r) => containsPoint(r, pos)))
+              return notify('Place the boiler on the floor or its wall.')
+            if (manifolds.some((m) => Math.hypot(m.x - pos.x, m.y - pos.y) < 1))
+              return notify('Place the boiler clear of the manifold.')
+            const moving = tool !== 'boiler'
+            commit({ ...plan, boiler: { ...(plan.boiler ?? boilerDefaults), x: pos.x, y: pos.y } })
+            showPiping(boilerId)
+            if (!moving) setOpen(true)
+          }}
           place={(pos, m) => {
             if (Math.abs(pos.x) >= 1e6 || Math.abs(pos.y) >= 1e6)
               return notify('Choose a position closer to the floor plan.')
+            if (plan.boiler && Math.hypot(plan.boiler.x - pos.x, plan.boiler.y - pos.y) < 1)
+              return notify('Choose a location clear of the boiler.')
             if (manifolds.some((item) => item !== m && Math.hypot(item.x - pos.x, item.y - pos.y) < 1))
               return notify('Choose a separate location for each manifold.')
             if (m) changeManifold({ ...m, x: pos.x, y: pos.y })
@@ -632,16 +658,20 @@ function App() {
           <button className="sheetToggle" ref={sheet} onClick={() => setOpen(true)}>
             <PanelRight />
             <strong>
-              {selectedManifold?.name ||
-                selected?.name ||
-                (piping ? 'Piping' : heating ? 'Heating' : 'Rooms')}
+              {selectedBoiler
+                ? 'Boiler'
+                : selectedManifold?.name ||
+                  selected?.name ||
+                  (piping ? 'Piping' : heating ? 'Heating' : 'Rooms')}
             </strong>
             <span>
-              {selectedManifold
-                ? selectedManifold.ports + ' ports'
-                : selected
-                  ? area(footprint(selected), units)
-                  : total}
+              {selectedBoiler
+                ? 'Pipe settings'
+                : selectedManifold
+                  ? selectedManifold.ports + ' ports'
+                  : selected
+                    ? area(footprint(selected), units)
+                    : total}
             </span>
             <ChevronUp />
           </button>
@@ -687,6 +717,11 @@ function App() {
               routes={routes}
               id={id}
               pick={showPiping}
+              placeBoiler={() => changeTool('boiler')}
+              changeBoiler={(boiler) => {
+                commit({ ...plan, boiler })
+                select(boiler ? boilerId : '')
+              }}
               add={() => changeTool('manifold')}
               remove={remove}
               notify={notify}
@@ -1087,6 +1122,11 @@ function App() {
               <strong>Group</strong> and <strong>Keep-out</strong> accept a dragged rectangle or a
               tapped polygon. Switch between Floor plan and Heating in the side panel to edit each
               layer. Keep-outs and extra clearance reduce available area. Group labels show net area.
+            </p>
+            <p>
+              Use Boiler (T) to place one boiler on the slab or a wall. In Piping, set main pipe spacing
+              and side clearance. Drag B or the manifolds to reroute. Amber bands reserve the supply and
+              return paths.
             </p>
             <p>
               By default, each group must touch its manifold. Its center can sit on a shared edge or
