@@ -4,7 +4,13 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.9 · Manifolds drawn to scale**
+**v1.3.10 · Routing around adjoining keep-outs**
+
+Open **Routes** to recalculate an unlocked group. When aligned keep-outs form one obstruction along a wall, the router turns in front of it. It also checks a spiral layout with loop boundaries at the ends of the obstruction so adjacent loops can reach the wall.
+
+A seam narrower than one pipe spacing can be skipped when the edges align within half a spacing beside a wall. Review **Optimize routes → Show gaps** for the resulting coverage. Keep-outs stay individually editable, and the original clearances still apply.
+
+## Manifolds drawn to scale
 
 The manifold body and port centers zoom with the floor in the plan and manual editor. The same footprint appears in previews, printed plans and DXF equipment outlines. Labels and touch targets stay usable when zoomed out.
 

@@ -4,6 +4,7 @@ import { allShapes, readPlan } from '../src/model.ts'
 import { defaults, schedule } from '../src/piping.ts'
 import { boilerLines, overlaps } from '../src/boiler.ts'
 import { generateRoutes } from '../src/routes.ts'
+import { wallCuts } from '../src/corridor.ts'
 import { compare, evaluate } from '../src/optimize.ts'
 import { coverage, connectionRegion } from '../src/geometry.ts'
 import { pathInside, pathLength } from '../src/connections.ts'
@@ -309,4 +310,76 @@ test('partial rows respect reserved boiler lines', () => {
   assert.ok(layout.spread < 10)
   assert.ok(layout.routes[0].loops.some((l) => l.pickups))
   verify(plan, layout.routes)
+})
+
+// A 47 × 29 shop with M1 beside a corner keep-out. The opposite wall
+// obstruction was drawn as two slightly overlapping rectangles.
+const shop47Room = { ...room, w: 564, h: 348 }
+const side = { ...corner, id: 'side', x: 376, y: 150, w: 157, h: 48 }
+const filler = { ...side, id: 'filler', x: 532, w: 32 }
+const shop47 = {
+  ...shop,
+  name: '47 × 29',
+  rooms: [shop47Room],
+  zones: [{ ...group, w: 564, h: 348 }, { ...corner, x: 0, y: 0, w: 60, h: 60 }, side, filler],
+  manifolds: [{ ...m, x: 66, y: 18, vertical: true }],
+  pex: defaults,
+}
+
+for (const routing of ['spiral', 'serpentine']) {
+  test(routing + ' reaches M1 around a multi-piece wall keep-out at 6, 9 and 12 inch spacing', () => {
+    for (const spacing of [6, 9, 12]) {
+      const plan = restore({ ...shop47, routing, pex: { ...defaults, spacing } })
+      const before = structuredClone(plan)
+      const result = evaluate(plan)
+      verify(plan, result.routes)
+      const [r] = result.routes
+      assert.equal(r.pattern, routing)
+      assert.deepEqual(result.issues, [])
+      assert.equal(result.gaps.usable, 564 * 348 - 60 * 60 - 188 * 48)
+      assert.ok(result.gaps.area < result.gaps.usable * 0.04)
+      assert.equal(new Set(r.loops.map((l) => l.port)).size, result.count)
+      for (const l of r.loops) {
+        assert.deepEqual(l.leads[0][0], { x: 66, y: 18 })
+        assert.deepEqual(l.leads[1].at(-1), { x: 66, y: 18 })
+      }
+      assert.deepEqual(plan, before)
+    }
+  })
+}
+
+test('touching zones and a single wall cut produce the same routes, including after locking', () => {
+  const expected = evaluate({ ...shop47, zones: [...shop47.zones.slice(0, 2), { ...side, w: 188 }] })
+  const plan = restore({ ...shop47, zones: [...shop47.zones.slice(0, 2), filler, { ...side, w: 156 }] })
+  const result = evaluate(plan)
+  assert.equal(result.count, 8)
+  const lock = snapshot(result.routes[0])
+  assert.deepEqual(lock, snapshot(expected.routes[0]))
+  const saved = restore(withLock(plan, group.id, lock))
+  assert.deepEqual(snapshot(run(saved).routes[0]), lock)
+})
+
+test('wall cuts preserve a pass-wide gap, a deep recess and a manifold in a seam', () => {
+  const row = { group: shop47.zones[0], manifold: shop47.manifolds[0], pex: defaults }
+  const wide = { ...filler, x: 533 + defaults.spacing, w: 31 - defaults.spacing }
+  assert.equal(wallCuts(row, [side, wide]).cuts.length, 2)
+  assert.equal(wallCuts(row, [side, { ...filler, h: 96 }]).cuts.length, 2)
+  const between = { ...row, manifold: { ...m, x: 535, y: 174 } }
+  assert.equal(wallCuts(between, [side, { ...filler, x: 537, w: 27 }]).cuts.length, 2)
+})
+
+test('rotated adjoining cuts respect offsets, clearances, and wall setbacks', () => {
+  const transpose = ({ x, y, w, h, ...rest }) => ({ ...rest, x: y, y: x, w: h, h: w })
+  for (const patch of [{ clearance: 2 }, { x: 534, w: 30, y: 150.5 }]) {
+    const plan = restore({
+      ...shop47,
+      rooms: [transpose(shop47Room)],
+      zones: [...shop47.zones.slice(0, 3), { ...filler, ...patch }].map(transpose),
+      manifolds: [{ ...m, x: 18, y: 66 }],
+      wallSetbacks: { exterior: 6, feeds: 6 },
+    })
+    const result = evaluate(plan)
+    assert.equal(result.routes[0].pattern, 'spiral')
+    verify(plan, result.routes)
+  }
 })

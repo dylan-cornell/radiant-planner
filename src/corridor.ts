@@ -49,6 +49,55 @@ export type Band = {
 }
 export type CorridorRun = { band?: Band; points: Point[]; leads: Point[][] }
 
+// Join rectangular pieces before checking whether a keep-out reaches a wall.
+// Beside a wall, also bridge seams too narrow for one pass, provided the
+// edges line up to within half a pitch. Only the turn limits use this box.
+// Clearance checks and the usable area still use the original zones.
+function combinedCuts(blocked: Room[], row: CircuitPlan) {
+  const {
+    group: g,
+    manifold: m,
+    pex: { spacing: s },
+  } = row
+  type Box = { x: number; y: number; right: number; bottom: number }
+  const boxes: Box[] = []
+  const eps = 1e-7
+  const contains = (a: Box, b: Box) =>
+    a.x <= b.x + eps && a.right >= b.right - eps && a.y <= b.y + eps && a.bottom >= b.bottom - eps
+  for (const q of blocked) {
+    const c = q.clearance ?? 0
+    let a = { x: q.x - c, y: q.y - c, right: q.x + q.w + c, bottom: q.y + q.h + c }
+    for (let i = 0; i < boxes.length; ) {
+      const b = boxes[i]
+      const x = Math.min(a.x, b.x),
+        y = Math.min(a.y, b.y)
+      const right = Math.max(a.right, b.right),
+        bottom = Math.max(a.bottom, b.bottom)
+      const gapX = Math.max(a.x, b.x) - Math.min(a.right, b.right)
+      const gapY = Math.max(a.y, b.y) - Math.min(a.bottom, b.bottom)
+      const dx = Math.max(Math.abs(a.x - b.x), Math.abs(a.right - b.right))
+      const dy = Math.max(Math.abs(a.y - b.y), Math.abs(a.bottom - b.bottom))
+      const exact =
+        contains(a, b) || contains(b, a) || (dy <= eps && gapX <= eps) || (dx <= eps && gapY <= eps)
+      if (!exact) {
+        const across =
+          gapX < s && gapY < 0 && dy <= s / 2 && Math.min(x - g.x, g.x + g.w - right) <= 2 * s
+        const down =
+          gapY < s && gapX < 0 && dx <= s / 2 && Math.min(y - g.y, g.y + g.h - bottom) <= 2 * s
+        if ((!across && !down) || (m && m.x >= x && m.x <= right && m.y >= y && m.y <= bottom)) {
+          i++
+          continue
+        }
+      }
+      a = { x, y, right, bottom }
+      boxes.splice(i, 1)
+      i = 0 // The enlarged rectangle may now match another piece.
+    }
+    boxes.push(a)
+  }
+  return boxes
+}
+
 // Classify from the original group bounds before any strips are shortened.
 // A middle-of-wall exclusion must be approached end-on. Trimming the whole
 // bank from that side instead would discard usable floor on both sides of it.
@@ -58,15 +107,10 @@ export function wallCuts(row: CircuitPlan, blocked: Room[], preferred?: Pattern)
     pex: { spacing },
   } = row
   const gap = 2 * spacing
-  const cuts = blocked.map((q) => {
-    const c = q.clearance ?? 0
-    const x = q.x - c,
-      y = q.y - c,
-      w = q.w + 2 * c,
-      h = q.h + 2 * c
-    const atX = Math.min(x - g.x, g.x + g.w - x - w) <= gap
-    const atY = Math.min(y - g.y, g.y + g.h - y - h) <= gap
-    return { x, y, w, h, atX, atY }
+  const cuts = combinedCuts(blocked, row).map(({ x, y, right, bottom }) => {
+    const atX = Math.min(x - g.x, g.x + g.w - right) <= gap
+    const atY = Math.min(y - g.y, g.y + g.h - bottom) <= gap
+    return { x, y, w: right - x, h: bottom - y, atX, atY }
   })
   const m = row.manifold
   const corner = m && (m.x === g.x || m.x === g.x + g.w) && (m.y === g.y || m.y === g.y + g.h)
@@ -79,6 +123,43 @@ export function wallCuts(row: CircuitPlan, blocked: Room[], preferred?: Pattern)
   const alongX = cuts.every((q) => q.atX || (island && !q.atY))
   const alongY = cuts.every((q) => q.atY || (island && !q.atX))
   return { cuts, alongX, alongY, island }
+}
+
+// One short pass limits the entire spiral. Try a second division at the
+// first and last pair affected by each wall notch. Assign extra loops to
+// the sections with the most tubing per loop, then rank the actual paths.
+function spiralPairs(
+  notches: Notch[],
+  start: number,
+  pairs: number,
+  s: number,
+  span: number,
+  n: number,
+) {
+  const boundaries = new Set([0, pairs])
+  const clamp = (k: number) => Math.max(0, Math.min(pairs, k))
+  for (const q of notches) {
+    boundaries.add(clamp(Math.floor((q.y - start + 1e-7) / (2 * s))))
+    boundaries.add(clamp(Math.ceil((q.end - start - 1e-7) / (2 * s))))
+  }
+  if (boundaries.size > n + 1) return
+  const edges = [...boundaries].sort((a, b) => a - b)
+  const sections = edges.slice(1).map((end, i) => {
+    const first = edges[i]
+    let width = span
+    for (const q of notches)
+      if (q.y < start + end * 2 * s - 1e-7 && q.end > start + first * 2 * s + 1e-7)
+        width = Math.min(width, q.near)
+    return { size: end - first, width, loops: 1 }
+  })
+  const load = (q: (typeof sections)[number]) => (q.size > q.loops ? (q.width * q.size) / q.loops : 0)
+  for (let i = sections.length; i < n; i++) {
+    const next = sections.reduce((a, b) => (load(a) >= load(b) ? a : b))
+    next.loops++
+  }
+  return sections.flatMap(({ size, loops }) =>
+    Array.from({ length: loops }, (_, i) => Math.floor(size / loops) + (i < size % loops ? 1 : 0)),
+  )
 }
 
 // Work in coordinates relative to the manifold, with the feed corridor
@@ -145,7 +226,7 @@ export function* corridors(
       y: m.y + (swap ? x + shift : y),
     })
 
-    function bank(span: number, side: number, n: number): CorridorRun[] {
+    function bank(span: number, side: number, n: number, align = false): CorridorRun[] {
       if (!n) return []
       let height = swap ? g.w : g.h
       let top = swap ? g.x - m.x : g.y - m.y
@@ -204,10 +285,14 @@ export function* corridors(
       const interior = notches.some((q) => q.island)
       const turns = interior ? islandTurns(notches, cursor, pairs, s, span, n) : undefined
       if (interior && !turns) return []
+      const aligned =
+        align && notches.length ? spiralPairs(notches, cursor, pairs, s, span, n) : undefined
+      if (align && notches.length && !aligned) return []
       const strips = Array.from({ length: n }, (_, i) => {
         const rows =
           2 *
           (assigned?.[i].pairs ??
+            aligned?.[i] ??
             turns?.counts[i] ??
             Math.floor(pairs / n) + (order.indexOf(i) < pairs % n ? 1 : 0))
         const low = cursor + (swap ? m.x : m.y)
@@ -350,10 +435,16 @@ export function* corridors(
       return runs
     }
 
+    const alignments =
+      !custom && pattern === 'spiral' && count > 2 && cuts.some((q) => q.atX !== q.atY)
+        ? [false, true]
+        : [false]
     const near = Math.min(left, right)
     if (near < 1.5 * s) {
-      const runs = bank(Math.max(left, right), left < right ? 1 : -1, count)
-      if (runs.length) yield runs
+      for (const align of alignments) {
+        const runs = bank(Math.max(left, right), left < right ? 1 : -1, count, align)
+        if (runs.length) yield runs
+      }
       continue
     }
     if (count === 1) {
@@ -379,9 +470,11 @@ export function* corridors(
       ? [custom.filter((b) => b.side < 0).length]
       : new Set([Math.floor(ideal), Math.ceil(ideal)])) {
       if (n < 1 || n >= count) continue
-      const a = bank(left, -1, n),
-        b = bank(right, 1, count - n)
-      if (a.length + b.length === count) yield [...a, ...b]
+      for (const align of alignments) {
+        const a = bank(left, -1, n, align),
+          b = bank(right, 1, count - n, align)
+        if (a.length + b.length === count) yield [...a, ...b]
+      }
     }
   }
 }
