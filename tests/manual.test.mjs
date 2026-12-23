@@ -3,7 +3,16 @@ import { drawingSet } from '../src/drawingSet.ts'
 import { feedConflict } from '../src/crossings.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { editPath, jog, review, slide, snapshot, withLock } from '../src/manual.ts'
+import {
+  editPath,
+  jog,
+  resizePass,
+  review,
+  slide,
+  snapshot,
+  trimPass,
+  withLock,
+} from '../src/manual.ts'
 import { coverage } from '../src/geometry.ts'
 import { suggestGroups } from '../src/grouping.ts'
 import { readPlan } from '../src/model.ts'
@@ -29,6 +38,77 @@ const moved = slide(source.points, 0, { x: 0, y: 1 })
 const edited = { ...original, runs: [editPath(source, 0, moved), ...original.runs.slice(1)] }
 const fixed = withLock(plan, g.id, edited)
 const load = (p) => readPlan(JSON.parse(JSON.stringify(p)))
+
+test('trimming either floor end reconnects the lead and persists the reviewed length', () => {
+  for (const start of [true, false]) {
+    const points = trimPass(source.points, start ? 0 : source.points.length - 2)
+    assert.deepEqual(points, start ? source.points.slice(1) : source.points.slice(0, -1))
+    const next = editPath(source, 0, points)
+    assert.equal(next.leads[0].at(-1), points[0])
+    assert.equal(next.leads[1][0], points.at(-1))
+    assert.deepEqual(next.leads[0].slice(0, -1), source.leads[0].slice(0, -1))
+    assert.deepEqual(next.leads[1].slice(1), source.leads[1].slice(1))
+    const lock = { ...original, runs: [next, ...original.runs.slice(1)] }
+    const { loops, error } = review(plan, routes, routes[0], lock)
+    assert.equal(error, '')
+    assert.ok(loops[0].floor < routes[0].loops[0].floor)
+    assert.notEqual(loops[0].total, routes[0].loops[0].total)
+    const saved = run(load(withLock(plan, g.id, lock)))[0]
+    assert.deepEqual(saved.loops[0].points, points)
+    assert.equal(saved.loops[0].total, loops[0].total)
+    assert.equal(saved.loops[0].port, original.ports[0])
+    assert.deepEqual(saved.loops[1].points, original.runs[1].points)
+  }
+})
+
+test('a second trim that pulls a lead across floor tubing is flagged', () => {
+  const once = editPath(source, 0, trimPass(source.points, 0))
+  const twice = editPath(once, 0, trimPass(once.points, 0))
+  const lock = { ...original, runs: [twice, ...original.runs.slice(1)] }
+  assert.match(review(plan, routes, routes[0], lock).error, /feed crosses a floor run/)
+})
+
+test('trim protects interior passes and the last pass, including on floor-only runs', () => {
+  assert.equal(trimPass(source.points, 1), source.points)
+  const points = source.points.slice(0, 3)
+  const shortened = editPath({ points, leads: [] }, 0, trimPass(points, 0))
+  assert.equal(shortened.points.length, 2)
+  assert.deepEqual(shortened.leads, [])
+  assert.equal(trimPass(shortened.points, 0), shortened.points)
+})
+
+test('endpoint drags project onto rotated pipe, snap to the edit step and cannot reverse a pass', () => {
+  const points = [
+    { x: 0, y: 0 },
+    { x: 6, y: 8 },
+    { x: 16, y: 8 },
+  ]
+  assert.equal(resizePass(points, 'start', { x: -8, y: 6 }, 1), points)
+  const next = resizePass(points, 'start', { x: 3.1, y: 4 }, 1)
+  assert.deepEqual(next, [{ x: 3, y: 4 }, ...points.slice(1)])
+  assert.equal(resizePass(points, 'end', { x: -40, y: 7 }, 1)[2].x, 7)
+  assert.deepEqual(resizePass(points, 'end', { x: 3.9, y: 2 }, 1)[2], { x: 20, y: 8 })
+  const step = 10 / 25.4
+  assert.equal(resizePass(points, 'end', { x: -0.75, y: 0 }, step)[2].x, 16 - 2 * step)
+  assert.deepEqual(points[0], { x: 0, y: 0 })
+})
+
+test('trimming onto an existing lead bend keeps the port and avoids zero-length segments', () => {
+  const points = source.points.slice(0, 4)
+  const port = portPoint(m, 1)
+  const leads = [
+    [port, points[1], points[0]],
+    [points[3], points[2], port],
+  ]
+  const trimmed = editPath({ points, leads, toPort: true }, 0, trimPass(points, 0))
+  const both = editPath(trimmed, 0, trimPass(trimmed.points, 1))
+  assert.deepEqual(both.leads, [
+    [port, points[1]],
+    [points[2], port],
+  ])
+  assert.equal(both.toPort, true)
+  assert.equal(leads[0].length, 3)
+})
 
 test('a moved pass updates connected endpoints and lengths without changing adjacent loops', () => {
   const { loops, error } = review(plan, routes, routes[0], edited)

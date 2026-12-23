@@ -126,11 +126,43 @@ export function slide(points: Point[], index: number, delta: Point) {
   )
 }
 
+// A pass is indexed by its first vertex. Never delete the last remaining pass.
+export function trimPass(points: Point[], pass: number) {
+  if (points.length < 3) return points
+  if (pass === 0) return points.slice(1)
+  if (pass === points.length - 2) return points.slice(0, -1)
+  return points
+}
+
+// Project onto the actual pass (which may be rotated) before snapping.
+// Dragging cannot reverse a pass or collapse it into its neighbor.
+export function resizePass(points: Point[], end: 'start' | 'end', delta: Point, step: number) {
+  const i = end === 'start' ? 0 : points.length - 1
+  const tip = points[i],
+    corner = points[i === 0 ? 1 : i - 1]
+  const length = distance(tip, corner)
+  if (length <= 1e-6) return points
+  const x = (tip.x - corner.x) / length,
+    y = (tip.y - corner.y) / length
+  const shift = Math.round((delta.x * x + delta.y * y) / step) * step
+  const move = Math.max(shift, Math.min(step, length) - length)
+  if (!move) return points
+  const next = points.slice()
+  next[i] = { x: tip.x + x * move, y: tip.y + y * move }
+  return next
+}
+
 export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
   if (part !== 0) return { ...run, leads: run.leads.map((p, i) => (i === part - 1 ? path : p)) }
-  const leads = run.leads.map((ps, i) =>
-    ps.map((p, j) => (i === 0 && j === ps.length - 1 ? path[0] : i === 1 && !j ? path.at(-1)! : p)),
-  )
+  const leads = run.leads.map((ps, i) => {
+    const tip = i ? path.at(-1)! : path[0]
+    const next = ps.slice()
+    // A trimmed endpoint can land exactly on the last manually placed bend.
+    if (next.length > 2 && distance(next[i ? 1 : next.length - 2], tip) <= 1e-6)
+      next.splice(i ? 1 : next.length - 2, 1)
+    next[i ? 0 : next.length - 1] = tip
+    return next
+  })
   return { ...run, points: path, leads }
 }
 

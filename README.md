@@ -4,7 +4,14 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.5 · Reassign ports and match loop numbers to ports**
+**v1.3.6 · Trim and resize floor passes**
+
+## Shortening a floor run
+
+1. Open **Routes → Edit → Floor**. Tap **Start** for the supply end or **End** for the return end. The editor zooms to that end and highlights its pass.
+2. Choose **Trim floor pass** to remove the highlighted pass and its turn. The attached lead reconnects to the new endpoint. The rest of the floor path and the manifold port stay in place. At least one floor pass must remain.
+3. To shorten or extend a pass instead, drag its orange start square or blue end square along the pipe. Movement snaps in 1 inch or 10 mm steps. The round handle still slides a whole pass sideways.
+4. Check the updated length, coverage and feed bends. If the new connection crosses another pipe, adjust it in **Supply** or **Return**, or choose **Undo edit**. Save with **Keep & lock group → Show on plan**.
 
 ## Reordering loops
 

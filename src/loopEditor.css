@@ -196,6 +196,27 @@ dialog.generateDialog:has(.loopEditor) {
   color: #546378;
   margin-right: 2px;
 }
+.floorEnds button {
+  flex: 1;
+  white-space: nowrap;
+  gap: 6px;
+}
+.floorEnds i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.floorEnds button[aria-pressed='true'] {
+  color: #12675e;
+  border-color: #86bcb4;
+  background: #edf8f5;
+}
+.floorEnds button:last-child {
+  flex: 2;
+  color: #aa3f14;
+  background: #fff5ef;
+  border-color: #efcebd;
+}
 .editTools strong {
   font-weight: 600;
   text-align: center;
@@ -395,6 +416,18 @@ dialog.generateDialog:has(.loopEditor) {
   .editZoom button {
     height: 34px;
     width: 36px;
+  }
+}
+@media (max-height: 700px) {
+  .editDetails:has(.floorEnds) {
+    display: flex;
+    flex-direction: column;
+  }
+  .editDetails:has(.floorEnds) > * {
+    flex-shrink: 0;
+  }
+  .editDetails:has(.floorEnds) .editTools {
+    order: -1;
   }
 }
 .portSelect {

@@ -18,6 +18,7 @@ import {
   Plus,
   Redo2,
   Scan,
+  Scissors,
   Undo2,
 } from 'lucide-react'
 import { useEditView } from './useEditView.ts'
@@ -38,7 +39,7 @@ import {
   startDraft,
   type Draft,
 } from './portDraft.ts'
-import { editPath, jog, slide } from './manual.ts'
+import { editPath, jog, resizePass, slide, trimPass } from './manual.ts'
 import type { RunPath } from './manual.ts'
 
 type Edit = { index: number; route: Route; draft: Draft; part: number; selection: number }
@@ -118,6 +119,10 @@ export function LoopEditor({
   const first = part ? 1 : 0,
     last = path.length - 2
   const active = Math.min(Math.max(selection, first), last)
+  const ends = [
+    { label: 'Start', endpoint: 'start', pass: 0, point: path[0], ink: '#c5440b' },
+    { label: 'End', endpoint: 'end', pass: last, point: path.at(-1)!, ink: '#175ac3' },
+  ] as const
   const a = path[active],
     b = path[active + 1]
   const removable =
@@ -142,7 +147,11 @@ export function LoopEditor({
     base.spacing * 2,
     run,
     pick,
-    (source, { index: i, insert }, delta) => {
+    (source, { index: i, insert, endpoint }, delta) => {
+      if (endpoint) {
+        const next = resizePass(source.points, endpoint, delta, step)
+        return setRun(next === source.points ? source : editPath(source, 0, next))
+      }
       const snap = (v: number) => Math.round(v / step) * step
       const x = snap(delta.x),
         y = snap(delta.y)
@@ -169,6 +178,12 @@ export function LoopEditor({
     setRun(editPath(run, part, next))
     select(nextIndex)
   }
+  function trim() {
+    const next = trimPass(path, active)
+    if (next === path) return
+    change(next, active === 0 ? 0 : next.length - 2)
+    map.reveal(active === 0 ? next[0] : next.at(-1)!)
+  }
   function moved(source: RunPath, i: number, delta: Point) {
     const ps = pathOf(source, part)
     return editPath(
@@ -186,6 +201,15 @@ export function LoopEditor({
   function pick(start: Point, radius: number) {
     let nearest = -1,
       best = radius
+    if (!part) {
+      // Prefer the nearest handle so short passes can still slide by their midpoint.
+      const cap = distance(start, ends[0].point) <= distance(start, ends[1].point) ? ends[0] : ends[1]
+      const gap = distance(start, cap.point)
+      if (gap < radius && gap < distance(start, mid(a, b))) {
+        select(cap.pass)
+        return { index: cap.pass, endpoint: cap.endpoint }
+      }
+    }
     for (let i = first; i <= last; i++) {
       const p = path[i],
         q = path[i + 1],
@@ -399,6 +423,23 @@ export function LoopEditor({
               fill={part && i + 1 !== active ? 'white' : '#fff0e5'}
             />
           ))}
+          {!part &&
+            ends.map(({ point, ink, endpoint, label }) => (
+              <g key={endpoint} data-endpoint={endpoint} transform={'translate(' + coord(point) + ')'}>
+                <title>{label} · Drag along the pass to change its length</title>
+                <rect
+                  x={-r}
+                  y={-r}
+                  width={2 * r}
+                  height={2 * r}
+                  rx={r * 0.32}
+                  fill={ink}
+                  stroke="white"
+                  strokeWidth={r * 0.24}
+                />
+                <circle r={r * 0.32} fill="white" />
+              </g>
+            ))}
         </svg>
         <div className="editZoom">
           <button
@@ -475,7 +516,7 @@ export function LoopEditor({
             {m && 'Tap a numbered port or drag a connection to it. Occupied ports swap both loops. '}
             {part
               ? 'Drag a point or pull on a feed line to add a bend. Both leads share the selected endpoint.'
-              : 'Drag any straight pass to slide it. Add a jog to reroute part of a pass.'}{' '}
+              : 'Drag a square along the pipe to change its length. Drag the circle to slide a pass. Trim removes the first or last pass and reconnects its lead.'}{' '}
             Pinch or scroll to zoom.
           </p>
           <div className="editTools">
@@ -530,6 +571,37 @@ export function LoopEditor({
               </button>
             )}
           </div>
+          {!part && (
+            <div className="editTools floorEnds">
+              {ends.map(({ label, ink, point, pass }) => (
+                <button
+                  key={label}
+                  aria-pressed={active === pass}
+                  title={'Zoom to floor ' + label.toLowerCase()}
+                  onClick={() => {
+                    select(pass)
+                    const d = base.spacing * 2
+                    map.fit([
+                      { x: point.x - d, y: point.y - d },
+                      { x: point.x + d, y: point.y + d },
+                    ])
+                  }}
+                >
+                  <i style={{ background: ink }} />
+                  {label}
+                </button>
+              ))}
+              <button
+                disabled={!last || (active !== 0 && active !== last)}
+                onClick={trim}
+                title={
+                  !last ? 'Keep at least one floor pass' : 'Select the first or last pass to remove it'
+                }
+              >
+                <Scissors size={15} /> Trim floor pass
+              </button>
+            </div>
+          )}
           <div className="editTools">
             <span>{digits(step)} step</span>
             {(

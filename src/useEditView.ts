@@ -5,7 +5,7 @@ import type { Manifold } from './piping.ts'
 import type { RunPath } from './manual.ts'
 
 type Camera = Point & { s: number; atPort?: boolean }
-type Hit = { index: number; insert?: Point; anchor?: 'port' | 'center' }
+type Hit = { index: number; insert?: Point; anchor?: 'port' | 'center'; endpoint?: 'start' | 'end' }
 type Drag = { id: number; start: Point; hit: Hit; run: RunPath; view: Camera }
 const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -192,6 +192,10 @@ export function useEditView(
     togglePan: () => setPan(!pan),
     reset: () => setCamera(undefined),
     fit: (ps: Point[]) => setCamera(fit(ps)),
+    reveal: (p: Point) => {
+      if (Math.abs(p.x - x) * s > w / 2 - 55 || Math.abs(p.y - y) * s > h / 2 - 30)
+        setCamera({ ...p, s })
+    },
     zoom: (amount: number) => setCamera(scale(view, amount, { x: 0, y: 0 })),
     focus: (point: Point, center: Point, pitch: number, count: number, vertical: boolean) => {
       // Show the bank when the numbers fit. On large headers, center the assigned pair.
