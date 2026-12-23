@@ -1,4 +1,4 @@
-import { connectPort, portPoint } from '../src/ports.ts'
+import { connectPort, portHit, portPoint } from '../src/ports.ts'
 import { drawingSet } from '../src/drawingSet.ts'
 import { feedConflict } from '../src/crossings.ts'
 import test from 'node:test'
@@ -285,4 +285,53 @@ test('an assigned port must remain attached and respect the floor and crossing c
   assert.throws(() =>
     load(withLock(plan, g.id, { ...lock, runs: [{ ...first, toPort: 'yes' }, ...lock.runs.slice(1)] })),
   )
+})
+
+test('a ten-port header distinguishes port 1, its neighbor and the center at touch and mouse zoom', () => {
+  for (const vertical of [false, true]) {
+    const bank = { ...m, vertical, ports: 10 }
+    const first = portPoint(bank, 1)
+    assert.deepEqual(first, vertical ? { x: 108, y: 33 } : { x: 99, y: 42 })
+    for (const touch of [false, true]) {
+      for (const scale of [12, 22, 50]) {
+        assert.equal(portHit(bank, 1, first, scale, touch), 'port')
+        assert.equal(portHit(bank, 1, bank, scale, touch), 'center')
+        assert.equal(portHit(bank, 1, portPoint(bank, 2), scale, touch), undefined)
+        assert.equal(portHit(bank, 5, bank, scale, touch), 'center')
+        assert.equal(portHit(bank, 5, portPoint(bank, 5), scale, touch), 'port')
+      }
+    }
+  }
+  assert.equal(portHit({ ...m, ports: 9 }, 5, m, 22, true), 'port')
+})
+
+test('snapping a bend to a port trims only the selected bend and preserves both floor ends', () => {
+  const bank = { ...m, ports: 10 }
+  const p = portPoint(bank, 1)
+  const [supply, back] = source.leads
+  const direct = connectPort(source, bank, 1, true)
+  assert.deepEqual(direct.leads, [
+    [p, ...supply.slice(1)],
+    [...back.slice(0, -1), p],
+  ])
+  const moved = connectPort(source, bank, 1, true, 1)
+  assert.deepEqual(moved.leads, [[p, ...supply.slice(2)], direct.leads[1]])
+  const returning = connectPort(source, bank, 1, true, 2)
+  assert.deepEqual(returning.leads, [direct.leads[0], [...back.slice(0, -2), p]])
+  const exact = editPath(source, 1, [supply[0], p, ...supply.slice(2)])
+  assert.deepEqual(connectPort(exact, bank, 1, true), moved)
+  const short = {
+    ...source,
+    leads: [
+      [supply[0], supply.at(-1)],
+      [back[0], back.at(-1)],
+    ],
+  }
+  for (const part of [1, 2]) {
+    const trimmed = connectPort(short, bank, 1, true, part)
+    assert.deepEqual(trimmed.leads, [
+      [p, supply.at(-1)],
+      [back[0], p],
+    ])
+  }
 })

@@ -7,6 +7,8 @@ export function EditManifold({
   refName,
   scale,
   connected,
+  interactive,
+  connect,
   approach,
 }: {
   m: Manifold
@@ -14,6 +16,8 @@ export function EditManifold({
   refName: string
   scale: number
   connected: boolean
+  interactive: boolean
+  connect: () => void
   approach: { x: number; y: number }
 }) {
   const pitch = (m.portPitch ?? defaultPitch) * scale
@@ -62,7 +66,24 @@ export function EditManifold({
           </g>
         ))}
       </g>
-      <g transform={`translate(${dx} ${dy})`} textAnchor="middle" fontWeight="700" fontSize="12">
+      <g
+        transform={`translate(${dx} ${dy})`}
+        textAnchor="middle"
+        fontWeight="700"
+        fontSize="12"
+        role={interactive ? 'button' : undefined}
+        aria-label={interactive ? 'Connect both leads to port ' + port : undefined}
+        tabIndex={interactive ? 0 : undefined}
+        onKeyDown={(e) => {
+          if (interactive && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            connect()
+          }
+        }}
+      >
+        <title>
+          {connected ? 'Connected to port ' + port : 'Tap to connect both leads to port ' + port}
+        </title>
         {!wide && (
           <>
             <path
@@ -84,6 +105,8 @@ export function EditManifold({
         )}
         <circle
           data-target={port}
+          pointerEvents={interactive ? 'all' : 'none'}
+          cursor="pointer"
           r={radius}
           stroke={connected ? '#087d70' : '#c24a10'}
           strokeWidth="2.5"
@@ -96,7 +119,19 @@ export function EditManifold({
         )}
       </g>
       {!connected && (dx !== 0 || dy !== 0) && (
-        <circle cx="0" cy="0" r="3" fill="#192638" stroke="white" strokeWidth="1.5" />
+        <circle
+          data-center=""
+          cx="0"
+          cy="0"
+          r={wide ? 6 : 3}
+          fill="#192638"
+          stroke="white"
+          strokeWidth="2"
+          pointerEvents={interactive ? 'all' : 'none'}
+          cursor="grab"
+        >
+          <title>Drag to port {port}</title>
+        </circle>
       )}
     </g>
   )

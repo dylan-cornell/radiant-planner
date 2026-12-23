@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Point } from './model.ts'
+import { connectPort, portHit } from './ports.ts'
+import type { Manifold } from './piping.ts'
 import type { RunPath } from './manual.ts'
 
 type Camera = Point & { s: number; atPort?: boolean }
-type Hit = { index: number; insert?: Point }
+type Hit = { index: number; insert?: Point; anchor?: 'port' | 'center' }
 type Drag = { id: number; start: Point; hit: Hit; run: RunPath; view: Camera }
 const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -19,10 +21,12 @@ export function useEditView(
   preview: (run: RunPath, hit: Hit, delta: Point) => void,
   restore: (run: RunPath) => void,
   record: (run: RunPath) => void,
+  bank?: { m: Manifold; port: number; part: number },
 ) {
   const svg = useRef<SVGSVGElement>(null)
   const [size, resize] = useState({ w: 640, h: 480 })
   const [camera, setCamera] = useState<Camera>()
+  const [tip, setTip] = useState<Point>()
   const [pan, setPan] = useState(false)
   const drag = useRef<Drag | null>(null)
   const fingers = useRef(new Map<number, Point>())
@@ -80,6 +84,9 @@ export function useEditView(
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   })
+  function world(p: Point, v: Camera) {
+    return { x: v.x + p.x / v.s, y: v.y + p.y / v.s }
+  }
   function down(e: PointerEvent<SVGSVGElement>) {
     const tips = fingers.current
     if (e.button !== 0 || tips.size >= 2) return
@@ -87,15 +94,17 @@ export function useEditView(
     tips.set(e.pointerId, start)
     e.currentTarget.setPointerCapture(e.pointerId)
     if (tips.size === 2) {
+      setTip(undefined)
       if (drag.current && drag.current.hit.index >= 0) restore(drag.current.run)
       drag.current = null
       const [a, b] = [...tips.values()]
       pinch.current = { view, anchor: midpoint(a, b), distance: Math.max(1, distance(a, b)) }
       return
     }
-    const hit = pan
-      ? { index: -1 }
-      : pick({ x: x + start.x / s, y: y + start.y / s }, (e.pointerType === 'touch' ? 23 : 15) / s)
+    const touch = e.pointerType === 'touch'
+    const point = world(start, view)
+    const anchor = bank && !pan && !run.toPort ? portHit(bank.m, bank.port, point, s, touch) : undefined
+    const hit: Hit = pan || anchor ? { index: -1, anchor } : pick(point, (touch ? 23 : 15) / s)
     drag.current = { id: e.pointerId, start, hit, view, run }
   }
   function update(e: PointerEvent<SVGSVGElement>) {
@@ -113,6 +122,10 @@ export function useEditView(
     if (!d || d.id !== e.pointerId) return
     const dx = (p.x - d.start.x) / d.view.s,
       dy = (p.y - d.start.y) / d.view.s
+    if (d.hit.anchor) {
+      if (d.hit.anchor === 'center') setTip(world(p, d.view))
+      return
+    }
     if (d.hit.index < 0) setCamera({ ...d.view, x: d.view.x - dx, y: d.view.y - dy })
     else if (distance(p, d.start) < 3) restore(d.run)
     else preview(d.run, d.hit, { x: dx, y: dy })
@@ -122,11 +135,32 @@ export function useEditView(
     pinch.current = null
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
-    if (d.hit.index >= 0) {
-      if (e.type !== 'pointerup') restore(d.run)
-      else if (JSON.stringify(run) !== JSON.stringify(d.run)) record(d.run)
-    }
     drag.current = null
+    setTip(undefined)
+    if (e.type !== 'pointerup') {
+      if (d.hit.index >= 0) restore(d.run)
+      return
+    }
+    // Only commit on release. A second finger, cancellation or a miss
+    // must leave an endpoint at its original location.
+    if (bank) {
+      const { m, port, part } = bank
+      const end = local(e)
+      const touch = e.pointerType === 'touch'
+      const { index, anchor, insert } = d.hit
+      const moved = distance(d.start, end) >= 3
+      // Supply runs out from the manifold. The return runs toward it,
+      // so its last leg inserts a bend one index beyond its last handle.
+      const nearest = part === 2 ? d.run.leads[1].length - (insert ? 1 : 2) : 1
+      const feedDrag = part && moved && index === nearest && !(insert && d.run.toPort)
+      if ((anchor || feedDrag) && portHit(m, port, world(end, d.view), d.view.s, touch) === 'port') {
+        const trim = feedDrag && !insert ? part : 0
+        restore(connectPort(d.run, m, port, true, trim))
+        record(d.run)
+        return
+      }
+    }
+    if (d.hit.index >= 0 && JSON.stringify(run) !== JSON.stringify(d.run)) record(d.run)
   }
   return {
     bind: {
@@ -140,6 +174,7 @@ export function useEditView(
     },
     s,
     pan,
+    tip,
     atPort: camera?.atPort,
     togglePan: () => setPan(!pan),
     reset: () => setCamera(undefined),

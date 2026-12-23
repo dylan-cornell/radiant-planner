@@ -4,14 +4,14 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.3 · Full-screen manual editing and manifold port routing**
+**v1.3.4 · Connect feeds directly on the manifold drawing**
 
 ## Routing to a port
 
 1. In **Piping**, select the manifold. Check its orientation, port count and **Port spacing** against your header. The default spacing is 2 inches (50.8 mm) center to center. Port 1 is at the left or top. The bank is centered on the manifold marker.
 2. Choose **Routes → Edit** beside a loop. Tap its port badge (for example, **M1 · Port 1**) to zoom in. Use the expand icon to hide the controls while dragging. Pinch or scroll to zoom, drag empty space to pan, or select the hand tool to pan over dense tubing.
-3. Select **Route to port** to move both leads of this loop to its assigned port pair. **Use center** returns them to the marker. Port routing uses a shared point in plan view for the supply and return headers. Include vertical risers and fitting allowances separately.
-4. In **Supply** or **Return**, drag a point or pull on a line to add a bend. Check both leads, the length and any warnings. You can switch loops while resolving crossings. Use **Keep & lock group → Show on plan** to save.
+3. Tap the highlighted number on the manifold drawing or drag the center dot to it. The port turns green when both leads connect. This also works with the drawing expanded. Switch off the hand tool before editing. **Route to port** gives the same result. **Use center** returns both leads to the marker. Port routing uses a shared point in plan view for the supply and return headers. Include vertical risers and fitting allowances separately.
+4. In **Supply** or **Return**, drag a point or pull on a line to add a bend. To remove the bend closest to the manifold and connect directly, drop that bend on the highlighted port. **Undo edit** restores the previous route. Check both leads, the length and any warnings. You can switch loops while resolving crossings. Use **Keep & lock group → Show on plan** to save.
 
 Automatic connections and existing center-based locks stay at the manifold center until you choose port routing. The feed sheet lists a port connection as point **0** on each lead. A change to the manifold that moves a locked port suspends the affected group until you restore the port or unlock and edit the routes.
 

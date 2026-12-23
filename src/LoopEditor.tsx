@@ -139,6 +139,7 @@ export function LoopEditor({
     },
     setRun,
     record,
+    m ? { m, port, part } : undefined,
   )
   const r = 8 / map.s
   const current = { index, run, part, selection }
@@ -323,6 +324,18 @@ export function LoopEditor({
               />
             )}
           </g>
+          {map.tip && m && (
+            <g pointerEvents="none" stroke="#087d70" strokeWidth={r * 0.35}>
+              <line
+                x1={m.x}
+                y1={m.y}
+                x2={map.tip.x}
+                y2={map.tip.y}
+                strokeDasharray={r + ' ' + r * 0.65}
+              />
+              <circle cx={map.tip.x} cy={map.tip.y} r={r} fill="#ecfffa" />
+            </g>
+          )}
           {m && (
             <EditManifold
               m={m}
@@ -330,6 +343,8 @@ export function LoopEditor({
               port={port}
               refName={refName}
               connected={!!run.toPort}
+              interactive={!map.pan && !run.toPort}
+              connect={togglePort}
               approach={part === 2 ? run.leads[1].at(-2)! : run.leads[0][1]}
             />
           )}
@@ -393,6 +408,7 @@ export function LoopEditor({
             </div>
           )}
           <p>
+            {m && !run.toPort && 'Tap the highlighted port or drag the center dot to it. '}
             {part
               ? 'Drag a point or pull on a feed line to add a bend. Both leads share the selected endpoint.'
               : 'Drag any straight pass to slide it. Add a jog to reroute part of a pass.'}{' '}
