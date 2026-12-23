@@ -4,7 +4,18 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.6 · Trim and resize floor passes**
+**v1.3.7 · Round supply and return corners**
+
+## Rounding a feed corner
+
+1. In **Piping**, set **Min. bend radius** from the tubing manufacturer's specifications. This setting applies to floor turns and rounded feed corners. Zero disables the minimum check.
+2. Open **Routes → Edit** for a loop and choose **Supply** or **Return**. Tap an interior point or use the arrows to select it. On a straight lead, pull the line sideways to create a turn.
+3. Enter the centerline **Bend radius** in inches or millimeters and choose **Round corner**. The field initially uses the configured minimum or, if unset, 6 in (152.4 mm). This fallback is an editing default. Check the minimum for your tubing before use.
+4. **Round all corners** applies the displayed radius to unrounded turns on both leads of this loop. It keeps existing radii and reports skipped corners. Two bends sharing a straight section must have room for both curves. Move a point or change the radius if a curve does not fit.
+5. Tap a curve or its handle to **Update radius** or **Remove rounding**. The dashed guides meet at the original corner. Drag that handle to move the bend. Use **Undo edit** to reverse an individual edit or a whole batch.
+6. Review the total length and any warnings. Resolve conflicts before saving with **Keep & lock group → Show on plan**.
+
+The planner calculates tubing length from circular arcs and exports those arcs to DXF. On the feed sheet, **R** gives the radius from that tangent point to the next point in the table, in the same units as X and Y. Clearance and crossing checks follow the curved path using short segments with a maximum chord deviation of 0.002 in. Verify spacing and bend allowances on site, including any corners left square and connections at the floor or manifold.
 
 ## Shortening a floor run
 

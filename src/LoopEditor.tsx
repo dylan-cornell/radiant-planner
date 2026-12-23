@@ -23,6 +23,8 @@ import {
 } from 'lucide-react'
 import { useEditView } from './useEditView.ts'
 import { EditManifold } from './EditManifold.tsx'
+import { CornerTools } from './CornerTools.tsx'
+import { leadPath } from './leadBends.ts'
 import { connectPort, defaultPitch, portPoint, numberedPort } from './ports.ts'
 import './loopEditor.css'
 
@@ -115,6 +117,8 @@ export function LoopEditor({
   )
   const saveEdits = (partial: boolean) => save(saveDraft(plan, original, draft, route, index, partial))
   const edited = loops[index]
+  const geometry = edited?.curves?.[part - 1]
+  const turns = geometry?.arcs
   const path = pathOf(run, part)
   const first = part ? 1 : 0,
     last = path.length - 2
@@ -190,7 +194,7 @@ export function LoopEditor({
       source,
       part,
       part
-        ? ps.map((p, j) => (j === i ? { x: p.x + delta.x, y: p.y + delta.y } : p))
+        ? ps.map((p, j) => (j === i ? { ...p, x: p.x + delta.x, y: p.y + delta.y } : p))
         : slide(ps, i, delta),
     )
   }
@@ -227,14 +231,28 @@ export function LoopEditor({
         best = d
       }
     }
+    // A rounded corner can be far from the intersection of its two guides.
+    // Picking the arc itself edits the same control point.
+    if (geometry && nearest < 0) {
+      for (const arc of geometry.arcs) {
+        const end = geometry.trace.indexOf(arc.to)
+        for (let i = geometry.trace.indexOf(arc.from); i < end; i++) {
+          const d = distance(start, geometry.trace[i])
+          if (d < best) {
+            best = d
+            nearest = arc.index
+          }
+        }
+      }
+    }
     if (nearest >= 0) select(nearest)
     // Pull directly on a feed leg to create a waypoint, including the short
     // segment next to the port. Taps and pinch gestures leave no new points.
     if (part && nearest < 0) {
       let insert: Point | undefined
       for (let i = 1; i < path.length; i++) {
-        const a = path[i - 1],
-          b = path[i]
+        const a = turns?.find((t) => t.index === i - 1)?.to ?? path[i - 1],
+          b = turns?.find((t) => t.index === i)?.from ?? path[i]
         const dx = b.x - a.x,
           dy = b.y - a.y
         const t = ((start.x - a.x) * dx + (start.y - a.y) * dy) / (dx * dx + dy * dy)
@@ -264,7 +282,9 @@ export function LoopEditor({
   }
   function addPoint() {
     const at = active < 1 ? 1 : active + 1
-    change([...path.slice(0, at), mid(path[at - 1], path[at]), ...path.slice(at)], at)
+    const start = turns?.find((t) => t.index === at - 1)?.to ?? path[at - 1]
+    const end = turns?.find((t) => t.index === at)?.from ?? path[at]
+    change([...path.slice(0, at), mid(start, end), ...path.slice(at)], at)
   }
   return (
     <div ref={container} className={'loopEditor' + (expanded ? ' expanded' : '')}>
@@ -366,12 +386,23 @@ export function LoopEditor({
               <polyline points={poly(run.points)} stroke="#bf3640" />
             )}
             {run.leads.map((ps, j) => (
-              <polyline
+              <path
                 key={j}
-                points={poly(ps)}
+                data-feed={j ? 'return' : 'supply'}
+                d={edited?.curves ? leadPath(edited.curves[j]) : 'M' + poly(ps)}
                 stroke={j ? '#175ac3' : '#db460d'}
                 strokeWidth={r * (part === j + 1 ? 0.55 : 0.3)}
                 strokeDasharray={j && part !== 2 ? r + ' ' + r * 0.65 : undefined}
+              />
+            ))}
+            {turns?.map((t) => (
+              <polyline
+                key={t.index}
+                points={poly([t.from, path[t.index], t.to])}
+                stroke={color}
+                opacity={t.index === active ? 0.62 : 0.32}
+                strokeWidth={r * 0.19}
+                strokeDasharray={r * 0.52 + ' ' + r * 0.46}
               />
             ))}
             {!part && (
@@ -515,7 +546,7 @@ export function LoopEditor({
           <p>
             {m && 'Tap a numbered port or drag a connection to it. Occupied ports swap both loops. '}
             {part
-              ? 'Drag a point or pull on a feed line to add a bend. Both leads share the selected endpoint.'
+              ? 'Pull on a straight line to add a bend. Select a point to round it. Dashed guides meet at the draggable corner.'
               : 'Drag a square along the pipe to change its length. Drag the circle to slide a pass. Trim removes the first or last pass and reconnects its lead.'}{' '}
             Pinch or scroll to zoom.
           </p>
@@ -571,7 +602,20 @@ export function LoopEditor({
               </button>
             )}
           </div>
-          {!part && (
+          {part ? (
+            <CornerTools
+              key={g.id + '-' + index + '-' + part + '-' + active}
+              run={run}
+              lead={part - 1}
+              index={active}
+              units={units}
+              minimum={row.pex.radius ?? 0}
+              apply={(next) => {
+                record(run)
+                setRun(next)
+              }}
+            />
+          ) : (
             <div className="editTools floorEnds">
               {ends.map(({ label, ink, point, pass }) => (
                 <button

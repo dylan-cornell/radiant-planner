@@ -367,9 +367,9 @@ function FeedPage({
             Use the same reference lines for every point, including across rooms.
           </div>
           <div className="dsNote">
-            Start at point 0 (assigned port) when listed, otherwise at the center of {bank.ref}. Follow
-            the points to the floor connection (●). The return list runs against water flow. Confirm
-            actual port positions, separation and bend allowances on site.
+            Start at point 0 when listed, otherwise at the center of {bank.ref}. Follow the points to
+            the floor connection (●). R starts a tangent arc to the next point. The return list runs
+            against water flow. Verify spacing and bends on site.
           </div>
         </div>
         <div>
@@ -382,13 +382,14 @@ function FeedPage({
               </tr>
             </thead>
             <tbody>
-              {points.map(({ run, path, point, step, end }, i) => (
+              {points.map(({ run, path, point, step, end, radius }, i) => (
                 <tr key={i} className={i && points[i - 1].run !== run ? 'dsPortBreak' : ''}>
                   <td>{run.port}</td>
                   <td style={{ color: loopInk(run.number) }}>L{run.port || run.label}</td>
                   <td style={{ color: path === 'Supply' ? '#af390b' : '#175ac3' }}>{path}</td>
                   <td>
                     {step}
+                    {radius ? ' R' + smallLength(radius, u) : ''}
                     {end ? ' ●' : ''}
                   </td>
                   <td>{smallLength(point.x - o.x, u)}</td>

@@ -1,4 +1,5 @@
 import { crowded, crowdMessage, inCorridor } from './feeds.ts'
+import { leadGeometry, type LeadGeometry } from './leadBends.ts'
 import { wallProblem, floorBands, routingGroup } from './setbacks.ts'
 import { balanceRows } from './balance.ts'
 import { overlaps } from './boiler.ts'
@@ -247,7 +248,14 @@ function sweep(row: CircuitPlan, blocked: Room[]) {
   return best
 }
 
-function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, paired?: Point[][]) {
+function loop(
+  points: Point[],
+  row: CircuitPlan,
+  i: number,
+  connect: Planner,
+  paired?: Point[][],
+  curves?: LeadGeometry[],
+) {
   const { pex, manifold: m } = row
   const start = points[0],
     end = points.at(-1)!
@@ -265,7 +273,7 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, pa
     }
   }
   const blocked = !!m && !leads.length
-  const travel = leads.reduce((sum, path) => sum + pathLength(path), 0)
+  const travel = leads.reduce((sum, path, j) => sum + (curves?.[j].length ?? pathLength(path)), 0)
   const total = floor + travel + 2 * pex.allowance
   return {
     d,
@@ -279,6 +287,7 @@ function loop(points: Point[], row: CircuitPlan, i: number, connect: Planner, pa
     end,
     direction,
     travel,
+    curves,
     total,
     leads,
     blocked,
@@ -299,8 +308,11 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
         return (j ? k === 0 : k === path.length - 1) && distance(p, end) < 1e-6 ? end : p
       }),
     )
+    const curves = leads.some((path) => path.some((p) => p.bendRadius !== undefined))
+      ? paths.map((ps) => leadGeometry(ps, row.pex.radius ?? 0))
+      : undefined
     return {
-      ...loop(points, fixed, i, () => undefined, paths),
+      ...loop(points, fixed, i, () => undefined, curves?.map((c) => c.trace) ?? paths, curves),
       toPort: lock.runs[i].toPort,
       pattern: lock.runs[i].pattern ?? lock.pattern,
       band: lock.divisions?.[i],
@@ -308,7 +320,12 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
   })
 }
 
-export type Loop = ReturnType<typeof loop> & { toPort?: boolean; pickups?: number; pattern?: Pattern; band?: Band }
+export type Loop = ReturnType<typeof loop> & {
+  toPort?: boolean
+  pickups?: number
+  pattern?: Pattern
+  band?: Band
+}
 export type Route = {
   feedConflict?: boolean
   crowded?: boolean
@@ -343,6 +360,7 @@ function oriented(points: Point[], row: CircuitPlan, i: number, connect: Planner
 
 function disconnect(l: Loop, row: CircuitPlan) {
   l.leads = []
+  l.curves = undefined
   l.travel = 0
   l.total = l.floor + 2 * row.pex.allowance
   l.blocked = true

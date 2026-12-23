@@ -419,14 +419,15 @@ dialog.generateDialog:has(.loopEditor) {
   }
 }
 @media (max-height: 700px) {
-  .editDetails:has(.floorEnds) {
+  .editDetails {
     display: flex;
     flex-direction: column;
+    overflow-anchor: none;
   }
-  .editDetails:has(.floorEnds) > * {
+  .editDetails > * {
     flex-shrink: 0;
   }
-  .editDetails:has(.floorEnds) .editTools {
+  .editDetails > :is(.editTools, .cornerTools) {
     order: -1;
   }
 }
@@ -448,4 +449,61 @@ dialog.generateDialog:has(.loopEditor) {
   background: white;
   color: #12594f;
   text-overflow: ellipsis;
+}
+.cornerTools {
+  margin: 6px 0 10px;
+  padding: 9px 0;
+  border-block: 1px solid var(--line);
+}
+.radiusRow,
+.radiusRow label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  justify-content: space-between;
+}
+.radiusRow {
+  margin-bottom: 6px;
+}
+.radiusRow label {
+  flex: 1;
+  min-width: 0;
+}
+.radiusRow input {
+  width: 76px;
+  min-width: 0;
+  height: 36px;
+  padding: 4px 6px;
+  border: 1px solid #bbcbd7;
+  border-radius: 6px;
+  font-size: 15px;
+}
+.radiusRow input[aria-invalid='true'] {
+  border-color: #b24226;
+}
+.radiusRow button {
+  color: #98411b;
+  font-size: 11px;
+  padding: 0 5px;
+  min-height: 36px;
+}
+.cornerTools .editTools button {
+  flex: 1 0 auto;
+  gap: 4px;
+  font-size: 12px;
+  background: #e7f5f2;
+  border-color: #b3dbd2;
+  color: #115f56;
+}
+.cornerTools small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.cornerTools .bendNotice {
+  color: #90400e;
+  font-weight: 600;
 }

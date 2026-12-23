@@ -13,6 +13,7 @@ export type PortPair = {
   reserved?: string
 }
 export type FeedPoint = {
+  radius?: number
   run: Run
   path: 'Supply' | 'Return'
   step: number
@@ -41,13 +42,17 @@ function feedPages(pairs: PortPair[]) {
   for (const { run } of pairs) {
     if (!run?.connected) continue
     const points = run.loop.leads.flatMap((path, i) => {
-      const outward = i ? [...path].reverse() : path
-      const start = run.loop.toPort ? 0 : 1
+      const curve = run.loop.curves?.[i]
+      const vertices = curve?.vertices ?? path
+      const outward = i ? [...vertices].reverse() : vertices
+      const fromCenter = curve?.arcs.some((a) => (i ? a.to : a.from) === outward[0])
+      const start = run.loop.toPort || fromCenter ? 0 : 1
       return outward.slice(start).map(
         (point, j): FeedPoint => ({
           run,
           path: i ? 'Return' : 'Supply',
           point,
+          radius: curve?.arcs.find((a) => (i ? a.to : a.from) === point)?.radius,
           step: j + start,
           end: j + start === outward.length - 1,
         }),

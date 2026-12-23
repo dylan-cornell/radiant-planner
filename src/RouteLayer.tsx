@@ -1,4 +1,5 @@
 import { loopLabel } from './ports.ts'
+import { leadPath } from './leadBends.ts'
 import { color, loopInk } from './geometry.ts'
 import type { Route } from './routes.ts'
 import type { Point } from './model.ts'
@@ -142,19 +143,29 @@ export function RouteLayer({
                     </>
                   )}
                   {l.leads.map((path, j) => {
-                    const points = path.map((p) => c.x + c.s * p.x + ',' + (c.y + c.s * p.y)).join(' ')
+                    const d = l.curves
+                      ? leadPath(l.curves[j])
+                      : 'M' + path.map((p) => p.x + ',' + p.y).join(' ')
                     const weight = Math.min(3.2, Math.max(0.8, Math.min(1.6, c.s * 1.45), pitch * 0.17))
                     return (
-                      <g key={j} fill="none" strokeLinejoin="round" strokeLinecap="round">
-                        <polyline
-                          points={points}
+                      <g
+                        key={j}
+                        fill="none"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        transform={'translate(' + c.x + ' ' + c.y + ') scale(' + c.s + ')'}
+                      >
+                        <path
+                          d={d}
+                          vectorEffect="non-scaling-stroke"
                           stroke="white"
                           strokeWidth={weight + Math.min(1.1, c.s * 0.6)}
                           strokeDasharray={j ? '5 7' : undefined}
                         />
-                        <polyline
+                        <path
                           data-lead={j ? 'return' : 'supply'}
-                          points={points}
+                          d={d}
+                          vectorEffect="non-scaling-stroke"
                           stroke={j ? '#175ac3' : '#dc410c'}
                           strokeWidth={weight}
                           strokeDasharray={j ? '5 7' : undefined}

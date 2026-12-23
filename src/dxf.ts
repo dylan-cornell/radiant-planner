@@ -151,8 +151,11 @@ export function drawing(plan: Plan, routes: Route[] | undefined, units: Units) {
     line('LOOP_' + index, path, false, arcs)
     label(l.start, 'L' + index)
     if (l.leads.length === 2) {
-      line('SUPPLY', l.leads[0])
-      line('RETURN', l.leads[1])
+      l.leads.forEach((ps, i) => {
+        const curve = l.curves?.[i]
+        const bulges = curve && new Map(curve.arcs.map((b) => [b.from, -Math.tan(b.sweep / 4)]))
+        line(i ? 'RETURN' : 'SUPPLY', curve?.vertices ?? ps, false, bulges)
+      })
     }
   }
   n = 0

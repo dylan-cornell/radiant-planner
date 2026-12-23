@@ -132,8 +132,10 @@ function PexFields({
       {number('spacing', 'Spacing')}
       {number('limit', 'Max loop')}
       {number('allowance', 'Extra per end')}
-      {number('radius', 'Min. floor bend radius')}
-      <small>Use the PEX manufacturer’s minimum. Zero disables the check.</small>
+      {number('radius', 'Min. bend radius')}
+      <small>
+        Use the PEX manufacturer’s minimum for floor bends and rounded leads. Zero disables the check.
+      </small>
     </div>
   )
 }

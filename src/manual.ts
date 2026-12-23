@@ -1,4 +1,5 @@
 import { loopLabel, portPoint } from './ports.ts'
+import { validRadius, type LeadPoint } from './leadBends.ts'
 import { crowded, crowdMessage, inCorridor } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
@@ -9,7 +10,7 @@ import { pathInside, requiresContact } from './connections.ts'
 import { connectionRegion } from './geometry.ts'
 import { crossesFloor, feedConflict, floorProblem, pathProblem } from './crossings.ts'
 
-export type RunPath = { toPort?: boolean; pattern?: Pattern; points: Point[]; leads: Point[][] }
+export type RunPath = { toPort?: boolean; pattern?: Pattern; points: Point[]; leads: LeadPoint[][] }
 export type RouteLock = {
   divisions?: import('./corridor.ts').Band[]
   pattern: Pattern
@@ -27,9 +28,9 @@ export function snapshot(route: Route): RouteLock {
     spacing: route.row.group.lock?.spacing ?? route.row.pex.spacing,
     manifold: route.row.manifold?.id,
     ports: route.loops.map((l) => l.port ?? 0),
-    runs: route.loops.map(({ points, leads, pattern, toPort }) => ({
+    runs: route.loops.map(({ points, leads, curves, pattern, toPort }) => ({
       points,
-      leads,
+      leads: curves?.map((c) => c.controls) ?? leads,
       ...(pattern && pattern !== route.pattern ? { pattern } : {}),
       ...(toPort ? { toPort } : {}),
     })),
@@ -40,7 +41,7 @@ export function withLock(plan: Plan, id: string, lock?: RouteLock): Plan {
   return { ...plan, zones: plan.zones?.map((g) => (g.id === id ? { ...g, lock } : g)) }
 }
 
-// Store coordinates only. Never trust saved SVG, totals, or derived checks.
+// Store only control points and requested radii. Rebuild geometry and totals.
 export function validLock(lock: RouteLock) {
   if (
     !lock ||
@@ -107,7 +108,14 @@ export function validLock(lock: RouteLock) {
       path(r.points) &&
       Array.isArray(r.leads) &&
       r.leads.length === (lock.manifold ? 2 : 0) &&
-      r.leads.every(path),
+      r.leads.every(
+        (ps) =>
+          path(ps) &&
+          ps.every(
+            (p, i) =>
+              p.bendRadius === undefined || (i > 0 && i < ps.length - 1 && validRadius(p.bendRadius)),
+          ),
+      ),
   )
 }
 
@@ -169,6 +177,9 @@ export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
 export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
   const m = plan.manifolds?.find((m) => m.id === lock.manifold)
   if (lock.manifold && !m) return 'The locked manifold was removed.'
+  for (const loop of loops)
+    for (const [i, curve] of (loop.curves ?? []).entries())
+      if (curve.error) return (i ? 'Return' : 'Supply') + ' · ' + curve.error
   if (loops.some((l) => inCorridor(m, l.points)))
     return 'Floor passes cannot enter the reserved feed corridor.'
   if (
