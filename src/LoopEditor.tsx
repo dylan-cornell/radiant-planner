@@ -10,13 +10,20 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  Hand,
+  Maximize2,
+  Minimize2,
+  LocateFixed,
   Minus,
   Plus,
   Redo2,
   Scan,
   Undo2,
 } from 'lucide-react'
-import type { PointerEvent } from 'react'
+import { useEditView } from './useEditView.ts'
+import { EditManifold } from './EditManifold.tsx'
+import { connectPort, defaultPitch, portPoint } from './ports.ts'
+import './loopEditor.css'
 
 import type { Plan, Point, Units } from './model.ts'
 import { vertices, clearancePaths } from './geometry.ts'
@@ -25,10 +32,7 @@ import type { Route } from './routes.ts'
 import { editPath, jog, slide, snapshot, review } from './manual.ts'
 import type { RouteLock, RunPath } from './manual.ts'
 
-type View = { x: number; y: number; zoom: number }
 type Edit = { index: number; run: RunPath; part: number; selection: number }
-type Drag = { id: number; start: Point; index: number; run: RunPath; view: View }
-const origin = { x: 0, y: 0, zoom: 1 }
 const coord = (p: Point) => p.x + ',' + p.y
 const poly = (ps: Point[]) => ps.map(coord).join(' ')
 const distance = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
@@ -64,7 +68,7 @@ export function LoopEditor({
     setLock({ ...lock, runs: lock.runs.map((item, i) => (i === at ? next : item)) })
   }
   function go(i: number, tab: number, active: number) {
-    if (i !== index || tab !== part) move(origin)
+    if (i !== index || (tab !== part && (!map.atPort || !tab))) map.reset()
     switchLoop(i)
     choose(tab)
     select(active)
@@ -79,8 +83,13 @@ export function LoopEditor({
     [future, redo] = useState<Edit[]>([])
   const [part, choose] = useState(0),
     [selection, select] = useState(0)
-  const [view, move] = useState<View>(origin)
-  const drag = useRef<Drag | null>(null)
+  const [expanded, expand] = useState(false)
+  const m = row.manifold
+  const port = lock.ports[index]
+  const refName = 'M' + ((plan.manifolds?.findIndex((item) => item.id === m?.id) ?? -1) + 1)
+  const pitch = m?.portPitch ?? defaultPitch
+  const target = m && portPoint(m, port)
+  const mains = useMemo(() => boilerLines(plan), [plan])
   const container = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const dialog = container.current?.closest('dialog')
@@ -105,15 +114,33 @@ export function LoopEditor({
   const step = units === 'ft' ? 1 : 10 / 25.4
   const color = part === 1 ? '#db460d' : part === 2 ? '#175ac3' : '#087d70'
   const digits = (n: number) => (units === 'ft' ? +n.toFixed(2) + '″' : Math.round(n * 25.4) + ' mm')
-  const all = pathOf(base.runs[index], part)
-  const xs = all.map((p) => p.x),
-    ys = all.map((p) => p.y)
-  const spanX = Math.max(...xs) - Math.min(...xs),
-    spanY = Math.max(...ys) - Math.min(...ys)
-  const span = (Math.max(spanX, spanY, base.spacing * 3) * 1.18) / view.zoom
-  const cx = Math.min(...xs) + spanX / 2 + view.x,
-    cy = Math.min(...ys) + spanY / 2 + view.y
-  const r = span / 54
+  function extent(source: RunPath) {
+    const path = pathOf(source, part)
+    return m
+      ? [...path, ...(!part ? source.leads.flat() : []), portPoint(m, 1), portPoint(m, m.ports)]
+      : path
+  }
+  const map = useEditView(
+    extent(base.runs[index]),
+    base.spacing * 2,
+    run,
+    pick,
+    (source, { index: i, insert }, delta) => {
+      const snap = (v: number) => Math.round(v / step) * step
+      const x = snap(delta.x),
+        y = snap(delta.y)
+      if (!x && !y) return setRun(source)
+      if (insert) {
+        const ps = pathOf(source, part)
+        source = editPath(source, part, [...ps.slice(0, i), insert, ...ps.slice(i)])
+        select(i)
+      }
+      setRun(moved(source, i, { x, y }))
+    },
+    setRun,
+    record,
+  )
+  const r = 8 / map.s
   const current = { index, run, part, selection }
   function record(prev: RunPath) {
     undo([...past.slice(-49), { ...current, run: prev }])
@@ -138,19 +165,9 @@ export function LoopEditor({
     record(run)
     setRun(moved(run, active, { x: x * step, y: y * step }))
   }
-  function position(e: PointerEvent<SVGSVGElement>, v: View) {
-    const box = e.currentTarget.getBoundingClientRect(),
-      scale = span / Math.min(box.width, box.height)
-    return {
-      x: (e.clientX - box.left - box.width / 2) * scale + cx - view.x + v.x,
-      y: (e.clientY - box.top - box.height / 2) * scale + cy - view.y + v.y,
-    }
-  }
-  function down(e: PointerEvent<SVGSVGElement>) {
-    if (drag.current || e.button !== 0) return
-    const start = position(e, view)
+  function pick(start: Point, radius: number) {
     let nearest = -1,
-      best = r * 2.6
+      best = radius
     for (let i = first; i <= last; i++) {
       const p = path[i],
         q = path[i + 1],
@@ -169,72 +186,85 @@ export function LoopEditor({
       }
     }
     if (nearest >= 0) select(nearest)
-    drag.current = { id: e.pointerId, start, index: nearest, view, run }
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-  function update(e: PointerEvent<SVGSVGElement>) {
-    const d = drag.current
-    if (!d || d.id !== e.pointerId) return
-    const p = position(e, d.view),
-      dx = p.x - d.start.x,
-      dy = p.y - d.start.y
-    if (d.index < 0) move({ ...view, x: d.view.x - dx, y: d.view.y - dy })
-    else {
-      const snap = (v: number) => Math.round(v / step) * step
-      setRun(moved(d.run, d.index, { x: snap(dx), y: snap(dy) }))
+    // Pull directly on a feed leg to create a waypoint, including the short
+    // segment next to the port. Taps and pinch gestures leave no new points.
+    if (part && nearest < 0) {
+      let insert: Point | undefined
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1],
+          b = path[i]
+        const dx = b.x - a.x,
+          dy = b.y - a.y
+        const t = ((start.x - a.x) * dx + (start.y - a.y) * dy) / (dx * dx + dy * dy)
+        if (!(t > 0 && t < 1)) continue
+        const p = { x: a.x + dx * t, y: a.y + dy * t }
+        const d = distance(start, p)
+        if (d < best) {
+          best = d
+          insert = p
+          nearest = i
+        }
+      }
+      return { index: nearest, insert }
     }
+    return { index: nearest }
   }
-  function finish(e: PointerEvent<SVGSVGElement>) {
-    const d = drag.current
-    if (!d || d.id !== e.pointerId) return
-    if (e.type === 'pointercancel') setRun(d.run)
-    else if (d.index >= 0 && JSON.stringify(d.run) !== JSON.stringify(run)) record(d.run)
-    drag.current = null
+  function togglePort() {
+    if (!m) return
+    record(run)
+    setRun(connectPort(run, m, port, !run.toPort))
   }
   function addPoint() {
     const at = active < 1 ? 1 : active + 1
     change([...path.slice(0, at), mid(path[at - 1], path[at]), ...path.slice(at)], at)
   }
   return (
-    <div ref={container} className="loopEditor">
-      <div className="editTitle">
-        <select
-          aria-label="Loop to edit"
-          value={index}
-          onChange={(e) => go(+e.currentTarget.value, 0, 0)}
-        >
-          {lock.runs.map((_, i) => (
-            <option key={i} value={i}>
-              Loop {number - initialIndex + i} · {g.name}
-            </option>
-          ))}
-        </select>
-        <span>{row.manifold ? 'Port ' + row.ports[index] : 'Floor only'}</span>
-      </div>
-      <div className="editTabs">
-        {['Floor', 'Supply', 'Return'].map((label, i) => (
-          <button
-            key={label}
-            disabled={i > run.leads.length}
-            aria-pressed={part === i}
-            onClick={() => {
-              go(index, i, i ? 1 : 0)
-              move(origin)
-            }}
+    <div ref={container} className={'loopEditor' + (expanded ? ' expanded' : '')}>
+      <div className="editHeader">
+        <div className="editTitle">
+          <select
+            aria-label="Loop to edit"
+            value={index}
+            onChange={(e) => go(+e.currentTarget.value, 0, 0)}
           >
-            {label}
-          </button>
-        ))}
+            {lock.runs.map((_, i) => (
+              <option key={i} value={i}>
+                Loop {number - initialIndex + i} · {g.name}
+              </option>
+            ))}
+          </select>
+          {target && m ? (
+            <button
+              className="editTarget"
+              title="Zoom to assigned port"
+              aria-label="Zoom to assigned port"
+              onClick={() => map.focus(target, m, pitch, m.ports, m.vertical)}
+            >
+              <LocateFixed size={16} />
+              {refName} · Port {port}
+            </button>
+          ) : (
+            <span>Floor only</span>
+          )}
+        </div>
+        <div className="editTabs">
+          {['Floor', 'Supply', 'Return'].map((label, i) => (
+            <button
+              key={label}
+              disabled={i > run.leads.length}
+              aria-pressed={part === i}
+              onClick={() => {
+                go(index, i, i === 2 && map.atPort ? run.leads[1].length - 2 : i ? 1 : 0)
+                if (i === part) map.reset()
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="editMap">
-        <svg
-          aria-label="Edit tubing"
-          viewBox={[cx - span / 2, cy - span / 2, span, span].join(' ')}
-          onPointerDown={down}
-          onPointerMove={update}
-          onPointerUp={finish}
-          onPointerCancel={finish}
-        >
+        <svg aria-label="Edit tubing" {...map.bind} style={{ cursor: map.pan ? 'grab' : 'crosshair' }}>
           <polygon points={poly(vertices(g))} stroke="#95a7b6" strokeWidth={r * 0.2} fill="white" />
           {plan.zones
             ?.filter((z) => z.kind === 'keepout')
@@ -253,7 +283,7 @@ export function LoopEditor({
               </g>
             ))}
           <g transform={'scale(' + r / 14 + ')'}>
-            <BoilerLayer mains={boilerLines(plan)} c={{ x: 0, y: 0, s: 14 / r }} compact />
+            <BoilerLayer mains={mains} c={{ x: 0, y: 0, s: 14 / r }} compact />
           </g>
           <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={r * 0.31}>
             {routes
@@ -293,171 +323,216 @@ export function LoopEditor({
               />
             )}
           </g>
-          {row.manifold && <circle cx={row.manifold.x} cy={row.manifold.y} r={r} fill="#203146" />}
+          {m && (
+            <EditManifold
+              m={m}
+              scale={map.s}
+              port={port}
+              refName={refName}
+              connected={!!run.toPort}
+              approach={part === 2 ? run.leads[1].at(-2)! : run.leads[0][1]}
+            />
+          )}
           {(part ? path.slice(1, -1) : [mid(a, b)]).map((p, i) => (
             <circle
               data-handle={i}
               key={i}
               cx={p.x}
               cy={p.y}
-              r={r * (part && i + 1 !== active ? 0.64 : 1)}
+              r={r * (part && i + 1 !== active ? 0.81 : 1.17)}
               stroke={part ? color : '#ed581f'}
-              strokeWidth={r * 0.42}
+              strokeWidth={r * 0.36}
               fill={part && i + 1 !== active ? 'white' : '#fff0e5'}
             />
           ))}
         </svg>
         <div className="editZoom">
           <button
-            aria-label="Zoom in"
-            onClick={() => move({ ...view, zoom: Math.min(16, view.zoom * 1.5) })}
+            title={expanded ? 'Show controls' : 'Expand drawing'}
+            aria-label={expanded ? 'Show controls' : 'Expand drawing'}
+            onClick={() => expand(!expanded)}
           >
+            {expanded ? <Minimize2 /> : <Maximize2 />}
+          </button>
+          <button title="Pan" aria-label="Pan drawing" aria-pressed={map.pan} onClick={map.togglePan}>
+            <Hand />
+          </button>
+          <button title="Zoom in" aria-label="Zoom in" onClick={() => map.zoom(1.5)}>
             <Plus />
           </button>
-          <button
-            aria-label="Zoom out"
-            onClick={() => move({ ...view, zoom: Math.max(0.25, view.zoom / 1.5) })}
-          >
+          <button title="Zoom out" aria-label="Zoom out" onClick={() => map.zoom(1 / 1.5)}>
             <Minus />
           </button>
-          <button aria-label="Fit path" onClick={() => move(origin)}>
+          <button title="Fit path" aria-label="Fit path" onClick={() => map.fit(extent(run))}>
             <Scan />
           </button>
         </div>
+        {expanded && error && (
+          <div role="alert" className="editWarning">
+            {error}
+          </div>
+        )}
       </div>
-      <p>
-        {part
-          ? 'Drag a point, or add one after the selected point.'
-          : 'Drag any straight pass to slide it. Add a jog to reroute part of a pass.'}{' '}
-        Drag empty space to pan.
-      </p>
-      <div className="editTools">
-        <button
-          aria-label="Previous section"
-          disabled={active <= first}
-          onClick={() => select(active - 1)}
-        >
-          <ChevronLeft />
-        </button>
-        <strong>
-          {part ? 'Point' : 'Pass'}{' '}
-          {active < first ? '–' : active - first + 1 + ' / ' + (last - first + 1)}
-        </strong>
-        <button aria-label="Next section" disabled={active >= last} onClick={() => select(active + 1)}>
-          <ChevronRight />
-        </button>
-        <div className="spacer" />
-        {part ? (
-          <>
-            <button onClick={addPoint}>Add point</button>
+      <div className="editPanel">
+        <div className="editDetails">
+          {m && (
+            <div className="editBank">
+              <div>
+                <strong>
+                  {refName} · {m.name}
+                </strong>
+                <small>
+                  {run.toPort ? 'At port ' + port : 'At center'} ·{' '}
+                  {units === 'ft' ? +pitch.toFixed(3) + '″' : +(pitch * 25.4).toFixed(2) + ' mm'}{' '}
+                  centers
+                </small>
+              </div>
+              <button aria-pressed={!!run.toPort} onClick={togglePort}>
+                {run.toPort ? 'Use center' : 'Route to port ' + port}
+              </button>
+            </div>
+          )}
+          <p>
+            {part
+              ? 'Drag a point or pull on a feed line to add a bend. Both leads share the selected endpoint.'
+              : 'Drag any straight pass to slide it. Add a jog to reroute part of a pass.'}{' '}
+            Pinch or scroll to zoom.
+          </p>
+          <div className="editTools">
             <button
-              disabled={active < first}
-              onClick={() =>
-                change(
-                  path.filter((_, i) => i !== active),
-                  active - 1,
-                )
-              }
+              aria-label="Previous section"
+              disabled={active <= first}
+              onClick={() => select(active - 1)}
             >
-              Remove
+              <ChevronLeft />
             </button>
-          </>
-        ) : removable ? (
-          <button
-            onClick={() =>
-              change([...path.slice(0, active - 1), ...path.slice(active + 3)], active - 2)
-            }
-          >
-            Remove jog
+            <strong>
+              {part ? 'Point' : 'Pass'}{' '}
+              {active < first ? '–' : active - first + 1 + ' / ' + (last - first + 1)}
+            </strong>
+            <button
+              aria-label="Next section"
+              disabled={active >= last}
+              onClick={() => select(active + 1)}
+            >
+              <ChevronRight />
+            </button>
+            <div className="spacer" />
+            {part ? (
+              <>
+                <button onClick={addPoint}>Add point</button>
+                <button
+                  disabled={active < first}
+                  onClick={() =>
+                    change(
+                      path.filter((_, i) => i !== active),
+                      active - 1,
+                    )
+                  }
+                >
+                  Remove
+                </button>
+              </>
+            ) : removable ? (
+              <button
+                onClick={() =>
+                  change([...path.slice(0, active - 1), ...path.slice(active + 3)], active - 2)
+                }
+              >
+                Remove jog
+              </button>
+            ) : (
+              <button
+                disabled={distance(a, b) < 3 * step}
+                onClick={() => change(jog(path, active, base.spacing / 2), active + 2)}
+              >
+                Add jog
+              </button>
+            )}
+          </div>
+          <div className="editTools">
+            <span>{digits(step)} step</span>
+            {(
+              [
+                [-1, 0, ArrowLeft, 'Left'],
+                [1, 0, ArrowRight, 'Right'],
+                [0, -1, ArrowUp, 'Up'],
+                [0, 1, ArrowDown, 'Down'],
+              ] as const
+            ).map(([x, y, Icon, label]) => (
+              <button
+                key={label}
+                aria-label={'Move ' + label}
+                disabled={
+                  active < first || (!part && Math.abs(x * (a.y - b.y) + y * (b.x - a.x)) < 1e-6)
+                }
+                onClick={() => nudge(x, y)}
+              >
+                <Icon size={16} />
+              </button>
+            ))}
+            <div className="spacer" />
+            <button
+              aria-label="Undo edit"
+              disabled={!past.length}
+              onClick={() => {
+                const inverse = restore(past.at(-1)!)
+                undo(past.slice(0, -1))
+                redo([...future, inverse])
+              }}
+            >
+              <Undo2 />
+            </button>
+            <button
+              aria-label="Redo edit"
+              disabled={!future.length}
+              onClick={() => {
+                const inverse = restore(future.at(-1)!)
+                redo(future.slice(0, -1))
+                undo([...past, inverse])
+              }}
+            >
+              <Redo2 />
+            </button>
+          </div>
+          <div className="editStats">
+            <span>
+              Total{' '}
+              <strong>
+                {edited ? pipeLength(edited.total, units) : '–'} / {pipeLength(row.pex.limit, units)}
+              </strong>
+            </span>
+            <span>
+              Tightest floor bend{' '}
+              <strong>{edited && isFinite(edited.minRadius) ? digits(edited.minRadius) : '–'}</strong>
+            </span>
+          </div>
+          <p role="status" className={error ? 'issue' : 'editOk'}>
+            {error || (
+              <>
+                <Check size={16} /> No crossings detected. Check spacing and feed bends.
+              </>
+            )}
+          </p>
+        </div>
+        <div className="groupActions">
+          <button onClick={cancel}>Back</button>
+          {lock.runs.length > 1 && (!g.lock || g.lock.fixed) && (
+            <button
+              disabled={!!error}
+              onClick={() => {
+                const changes = lock.runs.flatMap((run, i) => (run !== base.runs[i] ? [i] : []))
+                save(lock, [...new Set([...(g.lock?.fixed ?? []), index, ...changes])])
+              }}
+            >
+              Lock edits
+            </button>
+          )}
+          <button className="primary" disabled={!!error} onClick={() => save(lock)}>
+            <Lock size={16} />
+            Keep &amp; lock group
           </button>
-        ) : (
-          <button
-            disabled={distance(a, b) < 3 * step}
-            onClick={() => change(jog(path, active, base.spacing / 2), active + 2)}
-          >
-            Add jog
-          </button>
-        )}
-      </div>
-      <div className="editTools">
-        <span>{digits(step)} step</span>
-        {(
-          [
-            [-1, 0, ArrowLeft, 'Left'],
-            [1, 0, ArrowRight, 'Right'],
-            [0, -1, ArrowUp, 'Up'],
-            [0, 1, ArrowDown, 'Down'],
-          ] as const
-        ).map(([x, y, Icon, label]) => (
-          <button
-            key={label}
-            aria-label={'Move ' + label}
-            disabled={active < first || (!part && Math.abs(x * (a.y - b.y) + y * (b.x - a.x)) < 1e-6)}
-            onClick={() => nudge(x, y)}
-          >
-            <Icon size={16} />
-          </button>
-        ))}
-        <div className="spacer" />
-        <button
-          aria-label="Undo edit"
-          disabled={!past.length}
-          onClick={() => {
-            const inverse = restore(past.at(-1)!)
-            undo(past.slice(0, -1))
-            redo([...future, inverse])
-          }}
-        >
-          <Undo2 />
-        </button>
-        <button
-          aria-label="Redo edit"
-          disabled={!future.length}
-          onClick={() => {
-            const inverse = restore(future.at(-1)!)
-            redo(future.slice(0, -1))
-            undo([...past, inverse])
-          }}
-        >
-          <Redo2 />
-        </button>
-      </div>
-      <div className="editStats">
-        <span>
-          Total{' '}
-          <strong>
-            {edited ? pipeLength(edited.total, units) : '–'} / {pipeLength(row.pex.limit, units)}
-          </strong>
-        </span>
-        <span>
-          Tightest floor bend{' '}
-          <strong>{edited && isFinite(edited.minRadius) ? digits(edited.minRadius) : '–'}</strong>
-        </span>
-      </div>
-      <p role="status" className={error ? 'issue' : 'editOk'}>
-        {error || (
-          <>
-            <Check size={16} /> No crossings detected. Check spacing and feed bends.
-          </>
-        )}
-      </p>
-      <div className="groupActions">
-        <button onClick={cancel}>Back</button>
-        {lock.runs.length > 1 && (!g.lock || g.lock.fixed) && (
-          <button
-            disabled={!!error}
-            onClick={() => {
-              const changes = lock.runs.flatMap((run, i) => (run !== base.runs[i] ? [i] : []))
-              save(lock, [...new Set([...(g.lock?.fixed ?? []), index, ...changes])])
-            }}
-          >
-            Lock edits
-          </button>
-        )}
-        <button className="primary" disabled={!!error} onClick={() => save(lock)}>
-          <Lock size={16} />
-          Keep &amp; lock group
-        </button>
+        </div>
       </div>
     </div>
   )

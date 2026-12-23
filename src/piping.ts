@@ -1,3 +1,4 @@
+import { validPitch } from './ports.ts'
 import { validFeeds, type FeedRules } from './feeds.ts'
 import { wallRules, nearWall, floorBands, type Wall } from './setbacks.ts'
 import { boilerLines, reserved, type Mains } from './boiler.ts'
@@ -14,6 +15,7 @@ export type Manifold = Point & {
   id: string
   name: string
   ports: number
+  portPitch?: number
   vertical: boolean
 }
 export type Pex = { size: string; spacing: number; limit: number; allowance: number; radius?: number }
@@ -53,6 +55,7 @@ export function validPiping(plan: Plan, shapes: Room[]) {
         typeof m.name === 'string' &&
         typeof m.id === 'string' &&
         !!m.id &&
+        (m.portPitch === undefined || validPitch(m.portPitch)) &&
         validFeeds(m.feeds) &&
         Number.isInteger(m.ports) &&
         m.ports >= 1 &&

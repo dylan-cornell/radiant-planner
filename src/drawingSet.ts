@@ -42,13 +42,14 @@ function feedPages(pairs: PortPair[]) {
     if (!run?.connected) continue
     const points = run.loop.leads.flatMap((path, i) => {
       const outward = i ? [...path].reverse() : path
-      return outward.slice(1).map(
+      const start = run.loop.toPort ? 0 : 1
+      return outward.slice(start).map(
         (point, j): FeedPoint => ({
           run,
           path: i ? 'Return' : 'Supply',
           point,
-          step: j + 1,
-          end: j === outward.length - 2,
+          step: j + start,
+          end: j + start === outward.length - 1,
         }),
       )
     })

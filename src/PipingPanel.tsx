@@ -1,3 +1,4 @@
+import { defaultPitch, validPitch } from './ports.ts'
 import { validFeeds, type FeedRules } from './feeds.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
@@ -473,8 +474,8 @@ function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
       </div>
       <p>
         Minimum between feed centerlines on this manifold outside the dashed circle. Enter the required
-        pitch for your tubing. Zero disables the spacing check. All connections converge at the marker.
-        Verify the takeoffs on site.
+        pitch for your tubing. Zero disables the spacing check. Automatic connections converge at the
+        marker. Verify the takeoffs on site.
       </p>
       <label>
         Corridor direction
@@ -795,6 +796,22 @@ export function PipingPanel(props: PanelProps) {
                   {i + 1}
                 </button>
               ))}
+            </div>
+            <div className="pexFields">
+              <Value
+                label={'Port spacing (' + (units === 'ft' ? 'in' : 'mm') + ')'}
+                numeric
+                value={String(
+                  +((m.portPitch ?? defaultPitch) * (units === 'ft' ? 1 : 25.4)).toFixed(4),
+                )}
+                apply={(v) => {
+                  const portPitch = Number(v.replace(',', '.')) / (units === 'ft' ? 1 : 25.4)
+                  if (!validPitch(portPitch))
+                    return notify('Enter positive port spacing up to 48 in or 1219.2 mm.')
+                  change({ ...m, portPitch })
+                }}
+              />
+              <small>Center to center for manual port routing. Verify before locking.</small>
             </div>
             <FeedSettings m={m} props={props} />
             <div className="bankActions">

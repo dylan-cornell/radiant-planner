@@ -1613,12 +1613,7 @@ aside {
   color: #566679;
   line-height: 1.45;
 }
-.lockBar,
-.editTitle,
-.editTabs,
-.editTools,
-.editStats,
-.editOk {
+.lockBar {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1653,151 +1648,13 @@ aside {
 .runRow .leadLength {
   text-align: right;
 }
-.routePreview .pending,
-.editOk {
+.routePreview .pending {
   color: #12675e;
   background: #e9f7f3;
   padding: 9px;
   border-radius: 7px;
 }
-.generateDialog:has(.loopEditor) {
-  width: 690px;
-}
-.editTitle {
-  justify-content: space-between;
-  margin: 6px 0 12px;
-  font-size: 13px;
-}
-.editTitle select {
-  color: #1a4653;
-  min-width: 0;
-  font-weight: 600;
-  padding: 6px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: white;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.editTitle span {
-  color: #536579;
-  flex-shrink: 0;
-}
-.editTabs {
-  padding: 4px;
-  border-radius: 10px;
-  background: #eff3f7;
-}
-.editTabs button {
-  flex: 1;
-  min-height: 36px;
-  font-size: 13px;
-}
-.editTabs button[aria-pressed='true'] {
-  background: white;
-  box-shadow: 0 1px 4px #27334924;
-  color: #12675e;
-  font-weight: 660;
-}
-.editMap {
-  position: relative;
-  height: clamp(205px, 40dvh, 455px);
-  background: #f2f6fa;
-  border: 1px solid #d8e1e8;
-  border-radius: 10px;
-  overflow: hidden;
-  margin-top: 10px;
-}
-.editMap > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-  cursor: crosshair;
-}
-.editZoom {
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 2px 5px #25324415;
-}
-.editZoom button {
-  width: 36px;
-}
-.loopEditor p {
-  font-size: 12px;
-  line-height: 1.4;
-  margin: 8px 0;
-}
-.editTools {
-  font-size: 12px;
-  margin-bottom: 6px;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.editTools button {
-  border: 1px solid var(--line);
-  padding: 0 8px;
-  min-width: 36px;
-  min-height: 38px;
-  color: #214158;
-}
-.editTools span {
-  color: #546378;
-  margin-right: 2px;
-}
-.editTools strong {
-  font-weight: 600;
-  text-align: center;
-  min-width: 80px;
-}
-.editStats {
-  justify-content: space-between;
-  gap: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-  margin-top: 10px;
-}
-.editStats span {
-  font-size: 12px;
-  color: #546378;
-}
-.editStats strong {
-  display: block;
-  color: #21354a;
-  margin-top: 4px;
-  font-size: 14px;
-}
-.editStats span:last-child {
-  text-align: right;
-}
-.editOk svg {
-  flex: none;
-}
-.loopEditor .groupActions {
-  position: sticky;
-  bottom: -24px;
-  margin-top: 8px;
-  padding: 10px 0 0;
-}
 @media (max-width: 530px) {
-  .loopEditor .groupActions {
-    bottom: -16px;
-  }
-  .editTools {
-    gap: 3px;
-  }
-  .editTools button {
-    min-width: 34px;
-    padding: 0 5px;
-  }
-  .editMap {
-    height: clamp(190px, 35dvh, 350px);
-  }
   .runRow {
     gap: 4px;
     padding: 3px 0;
@@ -1806,29 +1663,10 @@ aside {
     font-size: 11px;
     padding: 0 2px;
   }
-  .editTitle,
-  .editStats strong {
-    font-size: 12px;
-  }
 }
 @media (max-width: 370px) {
-  .editTools strong {
-    min-width: 0;
-  }
-  .editTools button {
-    font-size: 11px;
-    min-width: 30px;
-    padding: 0 4px;
-  }
   .routeItem .editRun svg {
     display: none;
-  }
-  .editStats span,
-  .editTools span {
-    font-size: 10px;
-  }
-  .loopEditor .groupActions .primary {
-    padding: 0 8px;
   }
 }
 .boiler .stage {
@@ -1936,9 +1774,6 @@ aside {
   margin-bottom: 10px;
 }
 
-.loopEditor .groupActions {
-  flex-wrap: wrap;
-}
 .library {
   overflow-wrap: anywhere;
   font-size: 14px;

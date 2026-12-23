@@ -301,13 +301,14 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
     )
     return {
       ...loop(points, fixed, i, () => undefined, paths),
+      toPort: lock.runs[i].toPort,
       pattern: lock.runs[i].pattern ?? lock.pattern,
       band: lock.divisions?.[i],
     }
   })
 }
 
-export type Loop = ReturnType<typeof loop> & { pickups?: number; pattern?: Pattern; band?: Band }
+export type Loop = ReturnType<typeof loop> & { toPort?: boolean; pickups?: number; pattern?: Pattern; band?: Band }
 export type Route = {
   feedConflict?: boolean
   crowded?: boolean

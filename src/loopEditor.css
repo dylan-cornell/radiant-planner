@@ -1,0 +1,399 @@
+dialog.generateDialog:has(.loopEditor) {
+  --pad: 14px;
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: max(var(--pad), env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right))
+    max(var(--pad), env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left));
+  border-radius: 0;
+  overflow: hidden;
+}
+.generateDialog:has(.loopEditor) > .heading {
+  position: absolute;
+  right: max(var(--pad), env(safe-area-inset-right));
+  top: max(var(--pad), env(safe-area-inset-top));
+  height: 42px;
+}
+.generateDialog:has(.loopEditor) > .heading h2 {
+  display: none;
+}
+.loopEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  gap: 14px;
+  font-size: 13px;
+}
+.editHeader,
+.editTitle,
+.editTabs,
+.editTools,
+.editStats,
+.editBank,
+.editOk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.editHeader {
+  grid-column: 1/-1;
+  padding-right: 50px;
+  gap: 20px;
+}
+.editTitle {
+  min-width: 0;
+  justify-content: space-between;
+  gap: 10px;
+}
+.editTitle select {
+  color: #1a4653;
+  min-width: 0;
+  max-width: 34vw;
+  font-weight: 620;
+  font-size: 14px;
+  height: 40px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: white;
+  text-overflow: ellipsis;
+}
+.editTarget,
+.editBank button {
+  color: #12675e;
+  background: #e5f5f1;
+  font-weight: 650;
+  min-height: 40px;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.editTitle span {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.editTabs {
+  padding: 3px;
+  border-radius: 10px;
+  background: #eff3f7;
+  flex: 1;
+  max-width: 412px;
+}
+.editTabs button {
+  flex: 1;
+  min-height: 36px;
+}
+.editTabs button[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 4px #27334924;
+  color: #12675e;
+  font-weight: 660;
+}
+.editTabs button:nth-child(2)[aria-pressed='true'] {
+  color: #bd410d;
+}
+.editTabs button:nth-child(3)[aria-pressed='true'] {
+  color: #175ac3;
+}
+.editMap {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  background: #f2f6fa;
+  border: 1px solid #d8e1e8;
+  border-radius: 10px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.editMap > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.editZoom {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 2px 5px #25324415;
+}
+.editZoom button {
+  width: 40px;
+  height: 40px;
+}
+.editZoom button[aria-pressed='true'] {
+  background: #12675e;
+  color: white;
+}
+.editPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.editDetails {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  scrollbar-width: thin;
+}
+.editBank {
+  justify-content: space-between;
+  gap: 5px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.editBank div {
+  min-width: 0;
+}
+.editBank strong,
+.editBank small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.editBank small {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.editBank button {
+  background: #12675e;
+  color: white;
+}
+.editBank button[aria-pressed='false']:hover:not(:disabled) {
+  background: #08594f;
+}
+.editBank button[aria-pressed='true'] {
+  color: #12675e;
+  background: #e5f5f1;
+}
+.loopEditor p {
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 12px 0;
+}
+.editTools {
+  font-size: 12px;
+  margin-bottom: 8px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.editTools button {
+  border: 1px solid var(--line);
+  padding: 0 7px;
+  min-width: 40px;
+  min-height: 42px;
+  color: #214158;
+}
+.editTools span {
+  color: #546378;
+  margin-right: 2px;
+}
+.editTools strong {
+  font-weight: 600;
+  text-align: center;
+  min-width: 80px;
+}
+.editStats {
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.editStats span {
+  font-size: 12px;
+  color: #546378;
+}
+.editStats strong {
+  display: block;
+  color: #21354a;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.editStats span:last-child {
+  text-align: right;
+}
+.editOk,
+.loopEditor .issue,
+.editWarning {
+  padding: 9px;
+  border-radius: 7px;
+}
+.editOk {
+  color: #12675e;
+  background: #e9f7f3;
+}
+.editOk svg {
+  flex: none;
+}
+.loopEditor .issue,
+.editWarning {
+  background: #fff0e3;
+  color: #9a3608;
+}
+.editDetails .issue {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: 0;
+}
+.editWarning {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  right: 6px;
+  pointer-events: none;
+}
+.loopEditor .groupActions {
+  margin: 0;
+  padding: 10px 0 0;
+  gap: 5px;
+  justify-content: space-between;
+}
+.loopEditor .groupActions button {
+  font-size: 13px;
+  min-height: 42px;
+  padding: 0 8px;
+  gap: 5px;
+}
+.loopEditor.expanded {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+}
+.loopEditor.expanded .editPanel {
+  display: none;
+}
+@media (max-width: 1000px) {
+  dialog.generateDialog:has(.loopEditor) {
+    --pad: 8px;
+  }
+  .loopEditor {
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+  .editHeader {
+    gap: 8px;
+    padding-right: 43px;
+  }
+  .editTitle select {
+    max-width: 28vw;
+  }
+  .editTools button {
+    min-width: 36px;
+    padding: 0 6px;
+  }
+  .loopEditor .groupActions button {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait), (max-width: 610px) {
+  .loopEditor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .editHeader {
+    display: block;
+    padding-right: 0;
+    min-width: 0;
+  }
+  .editTitle {
+    margin: 0 44px 6px 0;
+    gap: 6px;
+  }
+  .editTitle select {
+    max-width: none;
+    flex: 1;
+    font-size: 13px;
+  }
+  .editTabs {
+    max-width: none;
+  }
+  .editPanel {
+    max-height: 38dvh;
+  }
+  .editDetails {
+    flex: auto;
+  }
+  .editDetails > p:first-of-type {
+    display: none;
+  }
+  .editTools {
+    margin-bottom: 5px;
+  }
+  .editTools button {
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+  .editBank {
+    border-bottom: 0;
+    padding-bottom: 6px;
+  }
+  .editStats {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+  .editStats strong {
+    margin-top: 1px;
+    font-size: 13px;
+  }
+  .editStats span {
+    font-size: 11px;
+  }
+  .editPanel p[role='status'] {
+    margin: 5px 0;
+    font-size: 12px;
+    padding: 6px;
+  }
+  .loopEditor .groupActions {
+    padding-top: 6px;
+  }
+  .editZoom button {
+    height: 38px;
+    width: 38px;
+  }
+}
+@media (max-width: 365px) {
+  .editTools button {
+    min-width: 34px;
+    padding: 0 4px;
+  }
+  .editTools strong {
+    min-width: 0;
+  }
+  .editTools span,
+  .editBank small {
+    font-size: 11px;
+  }
+  .loopEditor .groupActions button {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .loopEditor .groupActions button svg {
+    display: none;
+  }
+}
+@media (max-height: 560px) and (min-width: 611px) {
+  .editDetails > p:first-of-type {
+    display: none;
+  }
+  .editTitle select {
+    max-width: 24vw;
+  }
+  .editTabs {
+    gap: 0;
+  }
+}
+@media (max-height: 490px) {
+  .editZoom button {
+    height: 34px;
+    width: 36px;
+  }
+}

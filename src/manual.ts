@@ -1,3 +1,4 @@
+import { portPoint } from './ports.ts'
 import { crowded, crowdMessage, inCorridor } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
@@ -8,7 +9,7 @@ import { pathInside, requiresContact } from './connections.ts'
 import { connectionRegion } from './geometry.ts'
 import { crossesFloor, feedConflict, floorProblem, pathProblem } from './crossings.ts'
 
-export type RunPath = { pattern?: Pattern; points: Point[]; leads: Point[][] }
+export type RunPath = { toPort?: boolean; pattern?: Pattern; points: Point[]; leads: Point[][] }
 export type RouteLock = {
   divisions?: import('./corridor.ts').Band[]
   pattern: Pattern
@@ -26,9 +27,12 @@ export function snapshot(route: Route): RouteLock {
     spacing: route.row.group.lock?.spacing ?? route.row.pex.spacing,
     manifold: route.row.manifold?.id,
     ports: route.loops.map((l) => l.port ?? 0),
-    runs: route.loops.map(({ points, leads, pattern }) =>
-      pattern && pattern !== route.pattern ? { points, leads, pattern } : { points, leads },
-    ),
+    runs: route.loops.map(({ points, leads, pattern, toPort }) => ({
+      points,
+      leads,
+      ...(pattern && pattern !== route.pattern ? { pattern } : {}),
+      ...(toPort ? { toPort } : {}),
+    })),
   }
 }
 
@@ -98,6 +102,7 @@ export function validLock(lock: RouteLock) {
   return lock.runs.every(
     (r) =>
       r &&
+      (r.toPort === undefined || (r.toPort === true && !!lock.manifold && !lock.divisions)) &&
       (r.pattern === undefined || r.pattern === 'serpentine' || r.pattern === 'spiral') &&
       path(r.points) &&
       Array.isArray(r.leads) &&
@@ -158,7 +163,12 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
     for (const [j, path] of l.leads.entries()) {
       const terminal = j ? l.end : l.start
       const outward = j ? path.slice().reverse() : path
-      if (!m || distance(outward[0], m) > 1e-6) return 'The manifold moved away from the locked feeds.'
+      if (!m) return 'The locked manifold was removed.'
+      const target = l.toPort ? portPoint(m, lock.ports[i]) : m
+      if (distance(outward[0], target) > 1e-6)
+        return l.toPort
+          ? 'The assigned port moved. Check manifold position, orientation and port spacing.'
+          : 'The manifold moved away from the locked feeds.'
       if (distance(outward.at(-1)!, terminal) > 1e-6) return 'A feed is detached from its floor run.'
       const error = pathProblem(path, false)
       if (error) return error

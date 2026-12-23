@@ -4,7 +4,16 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.2 · Precise keep-out positioning**
+**v1.3.3 · Full-screen manual editing and manifold port routing**
+
+## Routing to a port
+
+1. In **Piping**, select the manifold. Check its orientation, port count and **Port spacing** against your header. The default spacing is 2 inches (50.8 mm) center to center. Port 1 is at the left or top. The bank is centered on the manifold marker.
+2. Choose **Routes → Edit** beside a loop. Tap its port badge (for example, **M1 · Port 1**) to zoom in. Use the expand icon to hide the controls while dragging. Pinch or scroll to zoom, drag empty space to pan, or select the hand tool to pan over dense tubing.
+3. Select **Route to port** to move both leads of this loop to its assigned port pair. **Use center** returns them to the marker. Port routing uses a shared point in plan view for the supply and return headers. Include vertical risers and fitting allowances separately.
+4. In **Supply** or **Return**, drag a point or pull on a line to add a bend. Check both leads, the length and any warnings. You can switch loops while resolving crossings. Use **Keep & lock group → Show on plan** to save.
+
+Automatic connections and existing center-based locks stay at the manifold center until you choose port routing. The feed sheet lists a port connection as point **0** on each lead. A change to the manifold that moves a locked port suspends the affected group until you restore the port or unlock and edit the routes.
 
 ## Positioning a keep-out
 
@@ -36,7 +45,7 @@ Use **Grid** beside the spacing menu in the editor or beside zoom in **Installat
 | L | Individual loops, flow arrows and up to 30 straight passes per sheet. Measure to each pass midpoint from the first exterior slab edge directly to its left and above. These local wall offsets can differ from the whole-plan coordinates on F sheets |
 | R | Routing, connection and saved heating design warnings to review before installation |
 
-References stay fixed across partial exports of the same layout. For example, **L3.2** is the second page of loop 3. Footer page numbers count only the sheets being printed. All connection diagrams use schematic manifold centers. Verify physical header dimensions, port orientation, clearances, bend radii, local requirements and the heating design before cutting or installing tubing. Use the labeled dimensions instead of scaling the drawing.
+References stay fixed across partial exports of the same layout. For example, **L3.2** is the second page of loop 3. Footer page numbers count only the sheets being printed. Manifold symbols are schematic. On feed sheets, start at point 0 when listed or at the manifold center otherwise. Verify physical header dimensions, port orientation, clearances, bend radii, local requirements and the heating design before cutting or installing tubing. Use the labeled dimensions instead of scaling the drawing.
 
 ## Heat & flow
 
@@ -148,7 +157,7 @@ The search runs locally in a browser worker. It compares spiral and serpentine p
 ## Editing and locking tubing
 
 1. Open **Routes** and choose **Edit** beside a numbered loop. In **Floor**, drag a straight pass sideways. **Add jog** offsets the middle third of a pass. Select the new parallel section to move or remove the jog.
-2. Select **Supply** or **Return** to drag a feed point. **Add point** inserts a waypoint and **Remove** deletes one. The manifold and the two floor connections stay attached. Drag empty space to pan. Use zoom, the selection arrows and the 1 inch or 10 mm movement buttons for precise changes. Use the loop selector to adjust several circuits in one group before saving. Undo and redo work across those edits.
+2. Select **Supply** or **Return** to drag a feed point. Pull on a feed line or use **Add point** to insert a waypoint. **Remove** deletes one. The manifold and the two floor connections stay attached. Drag empty space to pan. Use zoom, the selection arrows and the 1 inch or 10 mm movement buttons for precise changes. Use the loop selector to adjust several circuits in one group before saving. Undo and redo work across those edits.
 3. Review the total length and tightest floor bend. **Keep & lock group** returns to the preview. You can also **Lock** a generated group directly. Choose **Show on plan** to save. **Back** discards the current group edits and **Cancel** discards all preview changes.
 4. **Unlock** regenerates the whole group, including its manual changes, using the selected pattern. Apply with **Show on plan**. Main Undo restores the preceding project. **Hide routes** keeps the locks.
 
@@ -183,7 +192,7 @@ For a rectangular group with a manifold inside or on its boundary, the planner t
 
 For irregular areas, keep-outs and remote connections, the planner tries perimeter paths and detours around the floor runs. It checks the final feeds against the floor runs in every group, including curved turns. If a feed would cross a run, the planner omits the pair and flags the connection. Move the manifold, split the group or adjust the keep-outs and review **Routes** again. With the contact rule off, an outside manifold enters at the nearest floor boundary.
 
-**Installation limits** — The check covers feed centerlines against floor runs. Feed paths can still overlap each other on complex or remote connections. Shared room boundaries are treated as passable. All ports terminate at the manifold marker. Verify pipe separation, wall penetrations, bends, risers, heat output and hydraulics with the installer.
+**Installation limits** — The check covers feed centerlines against floor runs. Feed paths can still overlap each other on complex or remote connections. Shared room boundaries are treated as passable. Automatic leads terminate at the manifold marker. Manual port connections use the entered spacing and orientation. Verify pipe separation, wall penetrations, bends, risers, heat output and hydraulics with the installer.
 
 ## Generating editable groups
 

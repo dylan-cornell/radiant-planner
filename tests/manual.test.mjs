@@ -1,3 +1,5 @@
+import { connectPort, portPoint } from '../src/ports.ts'
+import { drawingSet } from '../src/drawingSet.ts'
 import { feedConflict } from '../src/crossings.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -209,4 +211,78 @@ test('automatic feed conflicts are flagged before editing or locking an island l
   const draft = run(next)
   assert.equal(draft[0].feedConflict, true)
   assert.match(review(next, draft, draft[0], snapshot(draft[0])).error, /feeds cross or overlap/)
+})
+
+test('numbered takeoffs use the manifold orientation, count and specified port spacing', () => {
+  assert.deepEqual(portPoint(m, 1), { x: 103, y: 42 })
+  assert.deepEqual(portPoint(m, 6), { x: 113, y: 42 })
+  assert.deepEqual(portPoint({ ...m, vertical: true, portPitch: 1.5 }, 2), { x: 108, y: 39.75 })
+  assert.deepEqual(portPoint({ ...m, ports: 5 }, 3), { x: 108, y: 42 })
+  for (const portPitch of [0, -1, Infinity, '2', null]) {
+    assert.throws(() => readPlan({ ...plan, manifolds: [{ ...m, portPitch }] }))
+  }
+})
+
+test('a manual port connection updates both lead lengths, survives reload and reaches the feed sheet', () => {
+  const connected = connectPort(source, m, 1, true)
+  const lock = { ...original, runs: [connected, ...original.runs.slice(1)] }
+  const { error, loops } = review(plan, routes, routes[0], lock)
+  assert.equal(error, '')
+  assert.notEqual(loops[0].total, routes[0].loops[0].total)
+  assert.deepEqual(loops[0].leads[0][0], portPoint(m, 1))
+  assert.deepEqual(loops[0].leads[1].at(-1), portPoint(m, 1))
+  assert.deepEqual(loops[0].points, source.points)
+  const saved = load(withLock(plan, g.id, lock))
+  const after = run(saved)
+  assert.deepEqual(snapshot(after[0]), lock)
+  assert.equal(after[0].loops[0].total, loops[0].total)
+  const set = drawingSet(saved, schedule(saved, coverage(saved.zones).usable), after, 'ft')
+  const starts = set.sheets
+    .filter((s) => s.kind === 'Feeds')
+    .flatMap((s) => s.points)
+    .filter((p) => p.step === 0)
+  assert.deepEqual(
+    starts.map((p) => p.path),
+    ['Supply', 'Return'],
+  )
+  for (const p of starts) assert.deepEqual(p.point, portPoint(m, 1))
+  assert.deepEqual(
+    connectPort(connected, m, 1, false).leads,
+    source.leads.map((ps) => ps.map(({ x, y }) => ({ x, y }))),
+  )
+  const partial = load(withLock(plan, g.id, { ...lock, fixed: [0] }))
+  assert.deepEqual(run(partial)[0].loops[0].leads, connected.leads)
+})
+
+test('an assigned port must remain attached and respect the floor and crossing checks', () => {
+  const first = connectPort(source, m, 1, true)
+  const lock = { ...original, runs: [first, ...original.runs.slice(1)] }
+  for (const change of [{ vertical: true }, { portPitch: 1.5 }, { ports: 7 }]) {
+    const edited = {
+      ...withLock(plan, g.id, lock),
+      manifolds: [{ ...m, ...change }, plan.manifolds[1]],
+    }
+    assert.match(run(load(edited))[0].issues.join(' '), /port moved/)
+  }
+  const bad = { ...first, leads: [first.leads[0], source.leads[1]] }
+  assert.match(
+    review(plan, routes, routes[0], { ...lock, runs: [bad, ...lock.runs.slice(1)] }).error,
+    /port moved/,
+  )
+  const stretched = { ...m, portPitch: 48 }
+  const outside = connectPort(source, stretched, 1, true)
+  assert.ok(
+    review({ ...plan, manifolds: [stretched] }, routes, routes[0], {
+      ...lock,
+      runs: [outside, ...lock.runs.slice(1)],
+    }).error,
+  )
+  const crossed = editPath(first, 1, [first.leads[0][0], { x: 26, y: 120 }, ...first.leads[0].slice(1)])
+  assert.match(
+    review(plan, routes, routes[0], { ...lock, runs: [crossed, ...lock.runs.slice(1)] }).error,
+    /cross/,
+  )
+  assert.throws(() =>
+    load(withLock(plan, g.id, { ...lock, runs: [{ ...first, toPort: 'yes' }, ...lock.runs.slice(1)] })),
+  )
 })

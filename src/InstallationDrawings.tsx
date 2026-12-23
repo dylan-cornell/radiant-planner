@@ -367,9 +367,9 @@ function FeedPage({
             Use the same reference lines for every point, including across rooms.
           </div>
           <div className="dsNote">
-            Start both paths at {bank.ref}. Follow each numbered point out to the floor connection (●).
-            The return list runs against water flow. Confirm actual port positions, separation and bend
-            allowances on site.
+            Start at point 0 (assigned port) when listed, otherwise at the center of {bank.ref}. Follow
+            the points to the floor connection (●). The return list runs against water flow. Confirm
+            actual port positions, separation and bend allowances on site.
           </div>
         </div>
         <div>
