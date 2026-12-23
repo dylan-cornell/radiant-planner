@@ -1,4 +1,4 @@
-import { defaultPitch, validPitch } from './ports.ts'
+import { defaultPitch, validPitch, manifoldSize, validBody } from './ports.ts'
 import { validFeeds, type FeedRules } from './feeds.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
@@ -81,6 +81,52 @@ function Value({
   )
 }
 
+function BodyFields({
+  m,
+  units,
+  change,
+  notify,
+}: Pick<PanelProps, 'units' | 'change' | 'notify'> & { m: Manifold }) {
+  const { length, depth, listed } = manifoldSize(m)
+  const unit = units === 'ft' ? 'in' : 'mm'
+  const scale = units === 'ft' ? 1 : 25.4
+  function field(key: 'bodyLength' | 'bodyDepth', label: string, amount: number) {
+    return (
+      <Value
+        numeric
+        label={label + ' (' + unit + ')'}
+        value={String(+(amount * scale).toFixed(4))}
+        apply={(value) => {
+          const next = { ...m, [key]: value ? Number(value.replace(',', '.')) / scale : undefined }
+          if (!validBody(next))
+            return notify(
+              key === 'bodyLength'
+                ? 'Enter a positive length longer than the span of the ports.'
+                : 'Enter a positive plan depth.',
+            )
+          change(next)
+        }}
+      />
+    )
+  }
+  return (
+    <div className="pexFields bodyFields">
+      {field('bodyLength', 'Body length', length)}
+      {field('bodyDepth', 'Plan depth', depth)}
+      <div>
+        <small>
+          {m.bodyLength ? 'Custom length' : listed ? 'Watts D38SS length' : 'Estimated length'} ·{' '}
+          {m.bodyDepth ? 'Custom' : 'Estimated'} depth. Drawing only.
+        </small>
+        {(m.bodyLength || m.bodyDepth) && (
+          <button onClick={() => change({ ...m, bodyLength: undefined, bodyDepth: undefined })}>
+            Reset size
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
 function PexFields({
   value,
   units,
@@ -782,7 +828,12 @@ export function PipingPanel(props: PanelProps) {
                   const ports = Number(v)
                   if (!Number.isInteger(ports) || ports < 1 || ports > maxPorts)
                     return notify('Enter 1–' + maxPorts + ' ports.')
-                  change({ ...m, ports })
+                  const next = { ...m, ports }
+                  if (!validBody(next)) {
+                    next.bodyLength = undefined
+                    notify('Body length reset to fit the new ports.')
+                  }
+                  change(next)
                 }}
               />
             </div>
@@ -810,11 +861,17 @@ export function PipingPanel(props: PanelProps) {
                   const portPitch = Number(v.replace(',', '.')) / (units === 'ft' ? 1 : 25.4)
                   if (!validPitch(portPitch))
                     return notify('Enter positive port spacing up to 48 in or 1219.2 mm.')
-                  change({ ...m, portPitch })
+                  const next = { ...m, portPitch }
+                  if (!validBody(next)) {
+                    next.bodyLength = undefined
+                    notify('Body length reset to fit the new spacing.')
+                  }
+                  change(next)
                 }}
               />
               <small>Center to center for manual port routing. Verify before locking.</small>
             </div>
+            <BodyFields m={m} units={units} change={change} notify={notify} />
             <FeedSettings m={m} props={props} />
             <div className="bankActions">
               <button title="Rotate manifold" onClick={() => change({ ...m, vertical: !m.vertical })}>

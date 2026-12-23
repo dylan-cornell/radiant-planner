@@ -1,4 +1,6 @@
 import { BoilerLayer } from './BoilerLayer.tsx'
+import { ManifoldMark } from './ManifoldBody.tsx'
+import { manifoldBounds } from './ports.ts'
 import { boilerLines } from './boiler.ts'
 import { pipeLength } from './piping.ts'
 import { generateRoutes } from './routes.ts'
@@ -26,7 +28,7 @@ export function Diagram({
 }) {
   const ms = plan.manifolds ?? []
   const focusRoute = routes?.find((r) => r.row.group.id === focus)
-  const markers = ms.map((m) => ({ ...m, openings: [], w: 0, h: 0 }))
+  const markers = ms.map((m) => ({ ...m, openings: [], ...manifoldBounds(m) }))
   const b = focusRoute
     ? bounds([
         focusRoute.row.group,
@@ -38,9 +40,9 @@ export function Diagram({
     : bounds([...plan.rooms, ...markers])
   const zones = plan.zones ?? []
   const exclusions = zones.filter((g) => g.kind === 'keepout')
-  const scale = Math.min(452 / b.w, 180 / b.h)
+  const scale = Math.min(444 / b.w, 172 / b.h)
   const x = (n: number) => (n - b.x - b.w / 2) * scale + 238
-  const y = (n: number) => (n - b.y - b.h / 2) * scale + 102
+  const y = (n: number) => (n - b.y - b.h / 2) * scale + 98
   const points = (room: Room) =>
     vertices(room)
       .map((p) => x(p.x) + ',' + y(p.y))
@@ -126,10 +128,7 @@ export function Diagram({
       })}
       {ms.map((m, i) => (
         <g key={m.id} transform={'translate(' + x(m.x) + ' ' + y(m.y) + ')'}>
-          <rect x="-12" y="-8" width="24" height="16" rx="4" fill="#192c47" stroke="white" />
-          <text textAnchor="middle" y="3.5" fill="white" fontSize="10" fontWeight="600">
-            M{i + 1}
-          </text>
+          <ManifoldMark m={m} scale={scale} caption={'M' + (i + 1)} />
         </g>
       ))}
     </svg>

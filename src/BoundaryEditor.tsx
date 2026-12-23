@@ -1,9 +1,10 @@
-import { loopLabel } from './ports.ts'
+import { loopLabel, manifoldBounds } from './ports.ts'
+import { ManifoldMark } from './ManifoldBody.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GripHorizontal, Minus, Plus, RotateCcw } from 'lucide-react'
 import { draftDivision, moveSeam, seams } from './divisions.ts'
 import { transferLimits } from './balance.ts'
-import { length, type Plan, type Units } from './model.ts'
+import { bounds, length, type Plan, type Units } from './model.ts'
 import type { Route } from './routes.ts'
 import type { RouteLock } from './manual.ts'
 import { pipeLength } from './piping.ts'
@@ -86,9 +87,10 @@ export function BoundaryEditor({ plan, routes, route, initial, start, units, can
     far = a.side < 0 ? a.center : origin + span
   const from = split ? g[a.axis] : near,
     to = split ? g[a.axis] + (alongY ? g.h : g.w) : far
-  const scale = Math.min(480 / g.w, 242 / g.h)
-  const x = (v: number) => (v - g.x) * scale + 250 - (g.w * scale) / 2
-  const y = (v: number) => (v - g.y) * scale + 131 - (g.h * scale) / 2
+  const region = bounds([g, { ...m, openings: [], ...manifoldBounds(m) }])
+  const scale = Math.min(468 / region.w, 232 / region.h)
+  const x = (v: number) => (v - region.x - region.w / 2) * scale + 250
+  const y = (v: number) => (v - region.y - region.h / 2) * scale + 126
   const pos = horizontal ? y(marker) : x(marker)
   const left = horizontal ? x(from) : y(from),
     right = horizontal ? x(to) : y(to)
@@ -240,7 +242,9 @@ export function BoundaryEditor({ plan, routes, route, initial, start, units, can
             </g>
           ))}
         </g>
-        <circle cx={x(m.x)} cy={y(m.y)} r="6" fill="#23384c" stroke="white" />
+        <g transform={`translate(${x(m.x)} ${y(m.y)})`}>
+          <ManifoldMark m={m} scale={scale} caption={row.bankRef ?? 'M1'} />
+        </g>
         <g
           transform={horizontal ? `translate(${left} ${pos})` : `translate(${pos} ${left}) rotate(90)`}
           style={{ cursor: horizontal ? 'ns-resize' : 'ew-resize' }}

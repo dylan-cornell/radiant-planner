@@ -6,8 +6,45 @@ import type { RunPath } from './manual.ts'
 // same projected port pair, numbered left to right or top to bottom.
 export const defaultPitch = 2
 export const validPitch = (v: number) => Number.isFinite(v) && v > 0 && v <= 48
+// Watts IS-SS-Manifolds 2305, p. 2, dimension L in inches for M2–M12.
+// The wall projection is estimated from the 2½″ lower axis plus ⅞″ radius.
+const wattsLengths = [7.28, 9.25, 11.22, 13.19, 15.16, 17.13, 19.09, 21.06, 23.03, 25, 26.97]
+const portSpan = (m: Manifold) => (m.ports - 1) * (m.portPitch ?? defaultPitch)
+export function validBody(m: Manifold) {
+  return (
+    (m.bodyLength === undefined ||
+      (Number.isFinite(m.bodyLength) && m.bodyLength > portSpan(m) && m.bodyLength <= 1e6)) &&
+    (m.bodyDepth === undefined ||
+      (Number.isFinite(m.bodyDepth) && m.bodyDepth > 0 && m.bodyDepth <= 1e6))
+  )
+}
+export function manifoldSize(m: Manifold) {
+  const span = portSpan(m)
+  const listed = wattsLengths[m.ports - 2]
+  const length = m.bodyLength ?? Math.max(listed ?? span + 5.31, span + 2)
+  const depth = m.bodyDepth ?? 3.375
+  const radius = Math.min((m.portPitch ?? defaultPitch) * 0.37, depth * 0.22, (length - span) * 0.4)
+  return { length, depth, radius, listed: length === listed && m.bodyLength === undefined }
+}
+export function manifoldBounds(m: Manifold) {
+  const { length, depth } = manifoldSize(m)
+  const w = m.vertical ? depth : length,
+    h = m.vertical ? length : depth
+  return { x: m.x - w / 2, y: m.y - h / 2, w, h }
+}
+export function manifoldCorners(m: Manifold) {
+  const { x, y, w, h } = manifoldBounds(m)
+  return [
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
+  ]
+}
+export const portOffset = (m: Manifold, port: number) =>
+  (port - (m.ports + 1) / 2) * (m.portPitch ?? defaultPitch)
 export function portPoint(m: Manifold, port: number): Point {
-  const d = (port - (m.ports + 1) / 2) * (m.portPitch ?? defaultPitch)
+  const d = portOffset(m, port)
   return { x: m.x + (m.vertical ? 0 : d), y: m.y + (m.vertical ? d : 0) }
 }
 
@@ -16,7 +53,7 @@ export function portPoint(m: Manifold, port: number): Point {
 export function portHit(m: Manifold, port: number, point: Point, scale: number, touch: boolean) {
   const target = portPoint(m, port)
   const pitch = (m.portPitch ?? defaultPitch) * scale
-  const radius = pitch >= 22 ? (touch ? 20 : 14) : 6
+  const radius = Math.max(manifoldSize(m).radius * scale, pitch >= 22 ? (touch ? 20 : 14) : 6)
   const along = m.vertical ? 'y' : 'x'
   const dist = (p: Point) => Math.hypot(point.x - p.x, point.y - p.y) * scale
   const gap = dist(target)
@@ -64,7 +101,11 @@ export function numberedPort(m: Manifold, point: Point, scale: number, touch: bo
   const n = Math.round((point[axis] - m[axis]) / pitch + (m.ports + 1) / 2)
   if (n < 1 || n > m.ports) return
   const target = portPoint(m, n)
-  if (Math.hypot(point.x - target.x, point.y - target.y) * scale <= (touch ? 20 : 14)) return n
+  if (
+    Math.hypot(point.x - target.x, point.y - target.y) * scale <=
+    Math.max(manifoldSize(m).radius * scale, touch ? 20 : 14)
+  )
+    return n
 }
 
 // Internal run ordinals still key inventory, colors, and calculated flows.

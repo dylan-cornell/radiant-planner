@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Point } from './model.ts'
-import { numberedPort, portHit } from './ports.ts'
+import { manifoldSize, numberedPort, portHit } from './ports.ts'
 import type { Manifold } from './piping.ts'
 import type { RunPath } from './manual.ts'
 
@@ -197,10 +197,12 @@ export function useEditView(
         setCamera({ ...p, s })
     },
     zoom: (amount: number) => setCamera(scale(view, amount, { x: 0, y: 0 })),
-    focus: (point: Point, center: Point, pitch: number, count: number, vertical: boolean) => {
+    focus: (point: Point, center: Manifold, pitch: number) => {
       // Show the bank when the numbers fit. On large headers, center the assigned pair.
-      const room = (vertical ? h : w) - 130
-      const perPort = room / Math.max(1, count - 1)
+      const { length, depth } = manifoldSize(center)
+      const { vertical } = center
+      const perPort =
+        Math.min((vertical ? h - 26 : w - 90) / length, (vertical ? w - 90 : h - 26) / depth) * pitch
       const overview = perPort >= 24
       const spacing = overview ? Math.min(44, perPort) : 40
       const aim = overview ? center : point

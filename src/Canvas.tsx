@@ -1,3 +1,5 @@
+import { ManifoldMark } from './ManifoldBody.tsx'
+import { manifoldBounds, manifoldCorners } from './ports.ts'
 import { GridLayer, ViewerGrid } from './Grid.tsx'
 import { BoilerLayer } from './BoilerLayer.tsx'
 import { boilerId } from './boiler.ts'
@@ -102,7 +104,7 @@ const scaleAt = (p: Point, c: Camera, factor: number, center = p) => {
 }
 function fitView(rooms: Room[], w: number, h: number, manifolds: Manifold[]) {
   if (manifolds.length)
-    rooms = [...rooms, ...manifolds.map((m) => ({ ...m, w: 0, h: 0, openings: [] }))]
+    rooms = [...rooms, ...manifolds.map((m) => ({ ...m, ...manifoldBounds(m), openings: [] }))]
 
   const b = rooms.length ? bounds(rooms) : { x: 0, y: 0, w: 360, h: 240 }
   const mobile = w < 650
@@ -608,14 +610,15 @@ function ManifoldLayer({
         const { x, y } = project(m, c)
         const bank = schedule.banks.get(m.id) ?? []
         const focus = !!active && (active === m.id || bank.some((p) => p?.group.id === active))
-        const size = Math.max(34, Math.min(m.ports * 7 + 8, 86))
+        const footprint = manifoldBounds(m)
+        const hitW = Math.max(40, footprint.w * c.s + 8),
+          hitH = Math.max(40, footprint.h * c.s + 8)
         const caption = printing
           ? 'M' + (i + 1) + ' · ' + m.name + ' · ' + bank.filter(Boolean).length + '/' + m.ports
           : 'M' + (i + 1)
         return (
           <g
             key={m.id}
-            data-manifold={m.name}
             transform={'translate(' + x + ' ' + y + ')'}
             onPointerDown={(e) => down?.(e, m)}
             style={{ cursor: down ? 'move' : 'inherit' }}
@@ -633,54 +636,27 @@ function ManifoldLayer({
                 pointerEvents="none"
               />
             ) : null}
-            <g transform={m.vertical ? 'rotate(90)' : undefined}>
-              <rect x={-size / 2 - 6} width={size + 12} y="-20" height="40" fill="transparent" />
+            {down && (
               <rect
-                x={-size / 2}
-                y="-13"
-                width={size}
-                height="26"
-                rx="5"
-                fill="#202d40"
-                stroke={focus ? orange : 'white'}
-                strokeWidth={focus ? 3 : 2}
+                data-manifold-hit=""
+                x={-hitW / 2}
+                y={-hitH / 2}
+                width={hitW}
+                height={hitH}
+                fill="transparent"
               />
-              {[-4, 4].map((a) => (
-                <line
-                  key={a}
-                  x1={-size / 2 + 5}
-                  x2={size / 2 - 5}
-                  y1={a}
-                  y2={a}
-                  stroke={a < 0 ? '#ff815f' : '#65b6ff'}
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-              ))}
-              {bank.map((port, j) => (
-                <circle
-                  key={j}
-                  cx={-size / 2 + 5 + ((j + 0.5) * (size - 10)) / m.ports}
-                  cy="0"
-                  r={Math.min(2.4, 28 / m.ports)}
-                  fill={port ? color(port.group) : '#7d8a9a'}
-                  stroke={port ? 'white' : 'none'}
-                  strokeWidth=".8"
-                />
-              ))}
-            </g>
-            <text
-              y={m.vertical ? size / 2 + 15 : 27}
-              textAnchor="middle"
-              fill={ink}
-              fontSize="12"
-              fontWeight="700"
-              stroke="white"
-              strokeWidth="4"
-              paintOrder="stroke"
-            >
-              {caption}
-            </text>
+            )}
+            <ManifoldMark
+              m={m}
+              scale={c.s}
+              name={m.name}
+              caption={caption}
+              focus={focus}
+              fillPort={(n) => {
+                const p = bank[n - 1]
+                return p ? color(p.group) : '#70819a'
+              }}
+            />
           </g>
         )
       })}
@@ -719,9 +695,9 @@ export function SheetDrawing({
     maxY = Math.max(maxY, p.y)
   }
   if (detail) {
-    extend(detail)
+    manifoldCorners(detail).forEach(extend)
     groupRoutes?.forEach((r) => r.loops.forEach((l) => l.leads.forEach((path) => path.forEach(extend))))
-  } else manifolds.forEach(extend)
+  } else manifolds.forEach((m) => manifoldCorners(m).forEach(extend))
   const shapes = detail
     ? [
         ...region,

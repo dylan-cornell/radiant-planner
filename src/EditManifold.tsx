@@ -1,5 +1,6 @@
 import type { Manifold } from './piping.ts'
-import { defaultPitch, portPoint } from './ports.ts'
+import { ManifoldBody } from './ManifoldBody.tsx'
+import { defaultPitch, portPoint, portOffset, manifoldSize } from './ports.ts'
 
 export function EditManifold({
   m,
@@ -24,155 +25,135 @@ export function EditManifold({
   connect: (port: number) => void
   approach: { x: number; y: number }
 }) {
+  const { depth, radius } = manifoldSize(m)
   const pitch = (m.portPitch ?? defaultPitch) * scale
   const wide = pitch >= 22
   const p = portPoint(m, port)
-  const along = (i: number) => (i - (m.ports + 1) / 2) * pitch
-  const half = Math.max(15, ((m.ports - 1) * pitch) / 2 + (wide ? 13 : 5))
-  const radius = wide ? 10 : 4
   const side = m.vertical ? (approach.x > m.x ? -1 : 1) : approach.y > m.y ? -1 : 1
-  const dx = (p.x - m.x) * scale,
-    dy = (p.y - m.y) * scale
+  const offset = (depth * scale) / 2
+  const font = Math.min(14 / scale, radius * 1.22)
   return (
     <g
-      data-manifold={refName}
-      aria-label={refName + ' ' + m.name + ', port ' + port}
-      transform={`translate(${m.x} ${m.y}) scale(${1 / scale})`}
+      transform={`translate(${m.x} ${m.y})`}
       pointerEvents="none"
+      aria-label={refName + ' ' + m.name + ', port ' + port}
     >
-      <g transform={m.vertical ? 'rotate(90)' : undefined}>
-        <rect
-          x={-half}
-          width={2 * half}
-          y={wide ? -12 : -6}
-          height={wide ? 24 : 12}
-          rx="5"
-          fill="#1e3349"
-          stroke="white"
-          strokeWidth="1.5"
-        />
-        <path d={`M${-half + 3} ${wide ? -10 : -4}h${2 * half - 6}`} stroke="#ff713a" strokeWidth="2" />
-        <path d={`M${-half + 3} ${wide ? 10 : 4}h${2 * half - 6}`} stroke="#5fa4ff" strokeWidth="2" />
-        {Array.from({ length: m.ports }, (_, i) => i + 1).map((n) => (
-          <g
-            key={n}
-            data-port={n}
-            data-state={
-              n === port
-                ? 'selected'
-                : bank.get(n)?.reserved
-                  ? 'reserved'
-                  : bank.has(n)
-                    ? 'swap'
-                    : 'free'
-            }
-            transform={`translate(${along(n)} 0)${m.vertical ? ' rotate(-90)' : ''}`}
-          >
-            {n !== port &&
-              (wide ? (
-                <g
-                  pointerEvents={interactive ? 'all' : 'none'}
-                  cursor={bank.get(n)?.reserved ? 'not-allowed' : 'pointer'}
-                >
-                  <title>
-                    {bank.get(n)?.reserved
-                      ? 'Reserved'
-                      : bank.has(n)
-                        ? 'Swap with loop ' + n
-                        : 'Move to port ' + n}
-                  </title>
-                  <circle
-                    r="9"
-                    stroke={bank.has(n) ? 'none' : '#72e6ce'}
-                    strokeDasharray="3 2"
-                    fill={
-                      hover === n
-                        ? '#b74b15'
-                        : bank.get(n)?.reserved
-                          ? '#5c6672'
-                          : bank.has(n)
-                            ? '#36546c'
-                            : '#133747'
-                    }
-                  />
-                  <text textAnchor="middle" y="4" fill="white" fontSize="11">
-                    {n}
-                  </text>
-                </g>
-              ) : (
-                <circle r={Math.min(2, pitch * 0.36)} fill="white" />
-              ))}
-          </g>
-        ))}
-      </g>
-      <g
-        transform={`translate(${dx} ${dy})`}
-        textAnchor="middle"
-        fontWeight="700"
-        fontSize="12"
-        role={interactive && !connected ? 'button' : undefined}
-        aria-label={interactive ? 'Connect both leads to port ' + port : undefined}
-        tabIndex={interactive && !connected ? 0 : undefined}
-        onKeyDown={(e) => {
-          if (interactive && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault()
-            connect(port)
-          }
-        }}
-      >
-        <title>
-          {connected
-            ? 'Drag from port ' + port + ' to another port'
-            : 'Tap to connect both leads to port ' + port}
-        </title>
-        {!wide && (
-          <>
-            <path
-              d={m.vertical ? 'M0 0h' + 17 * side : 'M0 0v' + 16 * side}
-              stroke="#21354a"
-              strokeWidth="2"
-            />
+      <ManifoldBody m={m} name={refName}>
+        {Array.from({ length: m.ports }, (_, i) => {
+          const n = i + 1
+          const selected = n === port
+          const occupied = bank.get(n)
+          const reserved = occupied?.reserved
+          const enabled = interactive && (selected || wide)
+          return (
             <g
-              transform={
-                m.vertical ? 'translate(' + 49 * side + ' 0)' : 'translate(0 ' + 26 * side + ')'
-              }
+              key={n}
+              data-port={n}
+              data-state={selected ? 'selected' : reserved ? 'reserved' : occupied ? 'swap' : 'free'}
+              transform={`translate(${portOffset(m, n)} 0)${m.vertical ? ' rotate(-90)' : ''}`}
+              pointerEvents={enabled ? 'all' : 'none'}
+              cursor={selected ? 'grab' : reserved ? 'not-allowed' : 'pointer'}
+              role={enabled && !reserved ? 'button' : undefined}
+              aria-label={selected ? 'Connect both leads to port ' + n : undefined}
+              tabIndex={enabled && !reserved ? 0 : undefined}
+              onKeyDown={(e) => {
+                if (enabled && !reserved && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault()
+                  connect(n)
+                }
+              }}
             >
-              <rect x="-33" y="-11" width="66" height="22" rx="6" fill="#21354a" stroke="white" />
-              <text fill="white" y="4">
-                {refName} · P{port}
-              </text>
+              <title>
+                {selected
+                  ? connected
+                    ? 'Drag from port ' + n + ' to another port'
+                    : 'Tap to connect both leads to port ' + n
+                  : reserved
+                    ? 'Reserved'
+                    : occupied
+                      ? 'Swap with loop ' + n
+                      : 'Move to port ' + n}
+              </title>
+              <circle
+                data-target={selected ? n : undefined}
+                r={radius}
+                strokeWidth={radius * 0.14}
+                stroke={
+                  selected
+                    ? connected
+                      ? '#8ae2cd'
+                      : '#f07640'
+                    : reserved
+                      ? '#8494a5'
+                      : occupied
+                        ? '#b0c5d9'
+                        : '#72e6ce'
+                }
+                strokeDasharray={
+                  !selected && !occupied ? radius * 0.37 + ' ' + radius * 0.27 : undefined
+                }
+                fill={
+                  selected
+                    ? connected
+                      ? '#087d70'
+                      : '#fff2d8'
+                    : hover === n
+                      ? '#b74b15'
+                      : reserved
+                        ? '#5c6672'
+                        : occupied
+                          ? '#36546c'
+                          : '#133747'
+                }
+              />
+              {wide && (
+                <text
+                  y={font * 0.34}
+                  fontSize={font}
+                  textAnchor="middle"
+                  fontWeight={selected ? '700' : '550'}
+                  fill={selected && !connected ? '#953513' : 'white'}
+                >
+                  {n}
+                </text>
+              )}
             </g>
-          </>
+          )
+        })}
+        {!connected && (p.x !== m.x || p.y !== m.y) && (
+          <circle
+            data-center=""
+            r={radius * 0.45}
+            fill="#192638"
+            stroke="white"
+            strokeWidth={radius * 0.13}
+            pointerEvents={interactive ? 'all' : 'none'}
+            cursor="grab"
+          >
+            <title>Drag to port {port}</title>
+          </circle>
         )}
-        <circle
-          data-target={port}
-          pointerEvents={interactive ? 'all' : 'none'}
-          cursor="grab"
-          r={radius}
-          stroke={connected ? '#087d70' : '#c24a10'}
-          strokeWidth="2.5"
-          fill={connected ? '#087d70' : '#fff2d8'}
-        />
-        {wide && (
-          <text y="4" fill={connected ? 'white' : '#953513'}>
-            {port}
-          </text>
-        )}
-      </g>
-      {!connected && (dx !== 0 || dy !== 0) && (
-        <circle
-          data-center=""
-          cx="0"
-          cy="0"
-          r={wide ? 6 : 3}
-          fill="#192638"
-          stroke="white"
-          strokeWidth="2"
-          pointerEvents={interactive ? 'all' : 'none'}
-          cursor="grab"
-        >
-          <title>Drag to port {port}</title>
-        </circle>
+      </ManifoldBody>
+      {!wide && (
+        <g transform={`translate(${p.x - m.x} ${p.y - m.y}) scale(${1 / scale})`}>
+          <path
+            d={m.vertical ? `M${side * offset} 0h${side * 7}` : `M0 ${side * offset}v${side * 7}`}
+            stroke="#21354a"
+            strokeWidth="1.5"
+          />
+          <g
+            transform={
+              m.vertical
+                ? `translate(${side * (offset + 40)} 0)`
+                : `translate(0 ${side * (offset + 18)})`
+            }
+          >
+            <rect x="-33" y="-11" width="66" height="22" rx="6" fill="#21354a" stroke="white" />
+            <text y="4" textAnchor="middle" fontWeight="700" fontSize="12" fill="white">
+              {refName} · P{port}
+            </text>
+          </g>
+        </g>
       )}
     </g>
   )

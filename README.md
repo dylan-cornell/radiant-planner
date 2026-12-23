@@ -4,7 +4,16 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.8 · Clean up rounded floor connections**
+**v1.3.9 · Manifolds drawn to scale**
+
+The manifold body and port centers zoom with the floor in the plan and manual editor. The same footprint appears in previews, printed plans and DXF equipment outlines. Labels and touch targets stay usable when zoomed out.
+
+In **Piping**, select a manifold and set **Body length** and **Plan depth** in inches or millimeters. Length runs along the ports and must exceed the distance from the first to the last port. Depth is the front-to-back projection in plan view. **Reset size** restores both defaults. These dimensions change the drawing only. They leave the center, port spacing and routes in place. Allow separately for fittings, valves and service clearance.
+
+- Default lengths for 2–12 ports use dimension L from the [Watts D38SS installation sheet, page 2](https://www.watts.ca/dfsmedia/0533dbba17714b1ab581ab07a4cbb521/629297-source/639228403520000000/81021304-is-ss-manifold.pdf#page=2). A six-port body is 15.16″ long. Other counts and unusually wide port spacing use an estimate that fits the ports. Default depth is an estimate of 3⅜″ based on the lower header projection.
+- Check **Port spacing** against your actual hardware. The installation drawing shows 2 3/16″ while the [Watts submittal](https://www.watts.ca/dfsmedia/0533dbba17714b1ab581ab07a4cbb521/46112-source/639219426150000000/wr-radiantpexplus-submittal-manifold-en.pdf) lists 2⅛″. The planner keeps saved spacing and uses 2″ when unset.
+
+## Clean up rounded floor connections
 
 If a supply or return point goes past the floor connection and doubles back along the same pass, rounding the adjacent corner removes the overlap. The editor keeps the requested radius and moves the floor endpoint to the tangent only when needed. The next floor turn stays in place. **Undo edit** restores the original points.
 
@@ -73,7 +82,7 @@ Use **Grid** beside the spacing menu in the editor or beside zoom in **Installat
 | L | Individual loops, flow arrows and up to 30 straight passes per sheet. Measure to each pass midpoint from the first exterior slab edge directly to its left and above. These local wall offsets can differ from the whole-plan coordinates on F sheets |
 | R | Routing, connection and saved heating design warnings to review before installation |
 
-References stay fixed across partial exports of the same layout. For example, **L3.2** is the second page of loop 3. Footer page numbers count only the sheets being printed. Manifold symbols are schematic. On feed sheets, start at point 0 when listed or at the manifold center otherwise. Verify physical header dimensions, port orientation, clearances, bend radii, local requirements and the heating design before cutting or installing tubing. Use the labeled dimensions instead of scaling the drawing.
+References stay fixed across partial exports of the same layout. For example, **L3.2** is the second page of loop 3. Footer page numbers count only the sheets being printed. Manifold bodies use the plan dimensions. Connection details are schematic. On feed sheets, start at point 0 when listed or at the manifold center otherwise. Verify physical header dimensions, port orientation, clearances, bend radii, local requirements and the heating design before cutting or installing tubing. Use the labeled dimensions instead of scaling the drawing.
 
 ## Heat & flow
 
@@ -145,7 +154,7 @@ Review **Optimize routes → Show gaps** and check the loop lengths and availabl
 2. Under **Piping → Boiler**, enter **Pipe centers** and **Side clearance** in inches or millimeters. Side clearance extends outward from each pipe centerline, so include pipe radius, insulation and the required separation. The starting values of 4 inches between centers and 4 inches on each side reserve a 12 inch band. Verify the actual requirements for the equipment.
 3. Amber bands show the space reserved for each pair. Solid red is supply and solid blue is return. The planner tries short orthogonal paths with up to three turns inside the slab, favoring the perimeter. It routes farther manifolds first. It reports missing connections when the search cannot find a path. Try moving the equipment or reviewing the keep-outs.
 4. **Routes** reserves this space for boiler lines, including when reviewing locked runs.
-5. **Print & materials → Materials** and the materials CSV report the plan length of each boiler pipe separately from floor coils and loop limits. Equipment symbols and header takeoffs are schematic. Allow separately for the boiler footprint, equipment service clearances, risers, fittings, bends and pipe separation at the manifold. Use a keep-out for equipment footprints and leave the connection point clear.
+5. **Print & materials → Materials** and the materials CSV report the plan length of each boiler pipe separately from floor coils and loop limits. The boiler symbol and header takeoffs are schematic. Allow separately for the boiler footprint, equipment service clearances, risers, fittings, bends and pipe separation at the manifold. Use a keep-out for equipment footprints and leave the connection point clear.
 
 ## Using installation mode
 
@@ -233,7 +242,7 @@ Choose **Auto-generate groups** beside the bottom room bar on phones and tablets
 ## Planning the piping
 
 1. Use **Auto-generate groups**, select a room and choose **Create group from room**, or draw a custom group.
-2. Choose **Manifold** and tap on the floor or its boundary. Repeat for additional manifolds. In **Piping**, drag a marker to move it, or select it to rename, rotate or change its port count. Each numbered port represents a supply and return pair. Marker dimensions are schematic.
+2. Choose **Manifold** and tap on the floor or its boundary. Repeat for additional manifolds. In **Piping**, drag a marker to move it, or select it to rename, rotate or change its port count. Each numbered port represents a supply and return pair. Adjust the drawing dimensions to match the actual manifold.
 3. Set **PEX defaults** or open a group and enable **Custom PEX settings**. The initial values of ½″ PEX, 9 in spacing, a 300 ft limit and zero extra length are editable examples. Select manufacturer limits appropriate to your installation. Size is recorded for reference and does not set the hydraulic limits.
 4. Open **Group assignments** to select a manifold or leave it on Auto. Expand **Loop ports** to reserve a particular port. Choosing a port also fixes that group to the current manifold. Warnings identify unavailable ports, insufficient capacity and connections beyond the loop limit.
 

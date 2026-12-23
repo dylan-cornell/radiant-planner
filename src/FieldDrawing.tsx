@@ -1,4 +1,6 @@
 import { ViewerGrid } from './Grid.tsx'
+import { ManifoldMark } from './ManifoldBody.tsx'
+import { manifoldCorners } from './ports.ts'
 import { BoilerLayer } from './BoilerLayer.tsx'
 import { useId } from 'react'
 import { clearancePaths, vertices, loopInk } from './geometry.ts'
@@ -46,7 +48,9 @@ export function FieldDrawing({
   const context = view === 'plan'
   const height = numbered ? 500 : 570
   const width = numbered ? 760 : 960
-  const region = context ? [...plan.rooms.flatMap(vertices), ...loop.leads.flat()] : loop.points
+  const region = context
+    ? [...plan.rooms.flatMap(vertices), ...loop.leads.flat(), ...(bank ? manifoldCorners(bank) : [])]
+    : loop.points
   const xs = region.map((p) => p.x),
     ys = region.map((p) => p.y)
   const x = Math.min(...xs),
@@ -282,19 +286,7 @@ export function FieldDrawing({
         ))}
       {context && bank && !locator && (
         <g transform={'translate(' + at(bank) + ')'}>
-          <rect
-            width="46"
-            height="28"
-            x="-23"
-            y="-14"
-            rx="5"
-            fill="#202d40"
-            stroke="white"
-            strokeWidth="2"
-          />
-          <text y="5" textAnchor="middle" fill="#fff" fontWeight="700" fontSize="15">
-            {bank.ref}
-          </text>
+          <ManifoldMark m={bank} scale={s} caption={bank.ref} />
         </g>
       )}
     </svg>

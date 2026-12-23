@@ -11,6 +11,8 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { ViewerGrid, ViewerGridButton } from './Grid.tsx'
+import { ManifoldMark } from './ManifoldBody.tsx'
+import { manifoldBounds } from './ports.ts'
 import { SheetDrawing } from './Canvas.tsx'
 import { FieldDrawing, direction, offsetText } from './FieldDrawing.tsx'
 import { drawingSet, selectedSheets, type DrawingSet, type PortPair, type Sheet } from './drawingSet.ts'
@@ -251,10 +253,11 @@ function FeedPage({
   const { points, bank } = sheet
   const { units: u, datum: o } = data
   const runs = [...new Set(points.map((p) => p.run))]
-  const left = Math.min(o.x, bank.x),
-    top = Math.min(o.y, bank.y)
-  const width = Math.max(o.x + o.w, bank.x) - left,
-    height = Math.max(o.y + o.h, bank.y) - top
+  const body = manifoldBounds(bank)
+  const left = Math.min(o.x, body.x),
+    top = Math.min(o.y, body.y)
+  const width = Math.max(o.x + o.w, body.x + body.w) - left,
+    height = Math.max(o.y + o.h, body.y + body.h) - top
   const scale = Math.min(630 / width, 410 / height)
   const x = (v: number) => 107 + (v - left) * scale + (630 - width * scale) / 2
   const y = (v: number) => 78 + (v - top) * scale + (410 - height * scale) / 2
@@ -351,10 +354,9 @@ function FeedPage({
               <text transform={`translate(33 ${Math.max(110, (y(o.y) + y(bank.y)) / 2)}) rotate(-90)`}>
                 Y · {dy}
               </text>
-              <rect x={x(bank.x) - 20} y={y(bank.y) - 13} width="40" height="26" rx="5" />
-              <text fill="white" x={x(bank.x)} y={y(bank.y) + 6}>
-                {bank.ref}
-              </text>
+              <g transform={`translate(${x(bank.x)} ${y(bank.y)})`}>
+                <ManifoldMark m={bank} scale={scale} caption={bank.ref} />
+              </g>
             </g>
           </svg>
           <div className="dsKey">

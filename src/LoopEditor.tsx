@@ -25,7 +25,7 @@ import { useEditView } from './useEditView.ts'
 import { EditManifold } from './EditManifold.tsx'
 import { CornerTools } from './CornerTools.tsx'
 import { leadPath } from './leadBends.ts'
-import { connectPort, defaultPitch, portPoint, numberedPort } from './ports.ts'
+import { connectPort, defaultPitch, portPoint, numberedPort, manifoldCorners } from './ports.ts'
 import './loopEditor.css'
 
 import type { Plan, Point, Units } from './model.ts'
@@ -142,9 +142,7 @@ export function LoopEditor({
   const digits = (n: number) => (units === 'ft' ? +n.toFixed(2) + '″' : Math.round(n * 25.4) + ' mm')
   function extent(source: RunPath) {
     const path = pathOf(source, part)
-    return m
-      ? [...path, ...(!part ? source.leads.flat() : []), portPoint(m, 1), portPoint(m, m.ports)]
-      : path
+    return m ? [...path, ...(!part ? source.leads.flat() : []), ...manifoldCorners(m)] : path
   }
   const map = useEditView(
     extent(base.runs[index]),
@@ -320,7 +318,7 @@ export function LoopEditor({
               className="editTarget"
               title="Zoom to assigned port"
               aria-label="Zoom to assigned port"
-              onClick={() => map.focus(target, m, pitch, m.ports, m.vertical)}
+              onClick={() => map.focus(target, m, pitch)}
             >
               <LocateFixed size={16} />
               {refName} · Port {port}

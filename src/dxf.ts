@@ -1,4 +1,4 @@
-import { loopLabel } from './ports.ts'
+import { loopLabel, manifoldCorners, manifoldBounds } from './ports.ts'
 import { vertices, clearancePaths } from './geometry.ts'
 import type { Plan, Point, Units } from './model.ts'
 import type { Route, Loop } from './routes.ts'
@@ -128,7 +128,11 @@ export function drawing(plan: Plan, routes: Route[] | undefined, units: Units) {
     if (z.kind === 'keepout' && z.clearance)
       for (const path of clearancePaths(z)) line('CLEARANCE', path, true)
   }
-  plan.manifolds?.forEach((m, i) => marker(m, 'M' + (i + 1)))
+  plan.manifolds?.forEach((m, i) => {
+    const b = manifoldBounds(m)
+    line('EQUIPMENT', manifoldCorners(m), true)
+    label({ x: b.x + b.w + 2, y: m.y }, 'M' + (i + 1))
+  })
   if (plan.boiler) marker(plan.boiler, 'Boiler')
   for (const { pair } of boilerLines(plan)?.branches ?? [])
     if (pair) {
