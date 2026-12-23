@@ -17,6 +17,13 @@ const distance = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
 const eps = 1e-6
 export const validRadius = (r: number) => Number.isFinite(r) && r > 0 && r <= 48
 
+export function leadTurn(path: Point[], i: number) {
+  const a = path[i - 1],
+    p = path[i],
+    b = path[i + 1]
+  return !!a && !!b && Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) >= 1e-7
+}
+
 function bend(points: Point[], i: number, radius: number): Bend | undefined {
   const a = points[i - 1],
     b = points[i],

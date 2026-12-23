@@ -1,6 +1,6 @@
 import { loopLabel, portPoint } from './ports.ts'
-import { removeBendTail, validRadius, type LeadPoint } from './leadBends.ts'
-import { crowded, crowdMessage, inCorridor } from './feeds.ts'
+import { leadTurn, removeBendTail, validRadius, type LeadPoint } from './leadBends.ts'
+import { checkFeeds, inCorridor } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
 import { lockedLoops } from './routes.ts'
@@ -180,18 +180,24 @@ export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
 export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
   const m = plan.manifolds?.find((m) => m.id === lock.manifold)
   if (lock.manifold && !m) return 'The locked manifold was removed.'
+  const minimum = (group.assignment?.pex ?? plan.pex)?.radius
+  if (
+    m?.feeds?.integrated &&
+    minimum &&
+    lock.runs.some((run) =>
+      run.leads.some((path) =>
+        path.some((p, i) => leadTurn(path, i) && (p.bendRadius ?? 0) < minimum - 1e-6),
+      ),
+    )
+  )
+    return 'Round each feed turn to at least the PEX minimum bend radius.'
   for (const loop of loops)
     for (const [i, curve] of (loop.curves ?? []).entries())
       if (curve.error) return (i ? 'Return' : 'Supply') + ' · ' + curve.error
   if (loops.some((l) => inCorridor(m, l.points)))
     return 'Floor passes cannot enter the reserved feed corridor.'
-  if (
-    crowded(
-      m,
-      loops.flatMap((l) => l.leads),
-    )
-  )
-    return crowdMessage
+  const check = checkFeeds(m, loops)
+  if (check.problem) return check.problem
   const wallError = wallProblem(wallRules(plan), loops)
   if (wallError) return wallError
   const zones = [...(plan.zones ?? []), ...reserved(plan)]
@@ -258,18 +264,11 @@ export function review(plan: Plan, routes: Route[], route: Route, lock: RouteLoc
   const loops = lockedLoops(row, lock)
   const error = lockProblem(plan, row.group, lock, loops)
   if (error) return { error, loops }
-  if (
-    crowded(
-      row.manifold,
-      [
-        ...loops,
-        ...routes
-          .filter((r) => r !== route && r.row.manifold?.id === row.manifold?.id)
-          .flatMap((r) => r.loops),
-      ].flatMap((l) => l.leads),
-    )
-  )
-    return { error: crowdMessage, loops }
+  const nearby = routes
+    .filter((r) => r !== route && r.row.manifold?.id === row.manifold?.id)
+    .flatMap((r) => r.loops)
+  const check = checkFeeds(row.manifold, [...loops, ...nearby])
+  if (check.problem) return { error: check.problem, loops }
   const others = routes.filter((r) => r !== route).flatMap((r) => r.loops)
   const feeds = loops.flatMap((l) => l.leads.map((p, i) => (i ? p.slice().reverse() : p)))
   for (const l of others) {

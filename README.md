@@ -4,7 +4,16 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.10 · Routing around adjoining keep-outs**
+**v1.4.0 · Spread long manifold feeds onto the floor grid**
+
+Select a manifold in **Piping → Feed spacing & corridor** and turn on **Integrate feeds into floor pattern**. New manifolds start with integration on. Older projects retain the original routing until you enable it for each manifold. Existing locks stay stored. If their geometry conflicts with the new rules, restore the original settings or unlock the group to regenerate it.
+
+- **Maximum transition** defaults to 4 ft (1.2192 m), measured along each supply and return from its manifold end. With the manifold selected, white dots mark this distance on long leads. A short lead can terminate before the dot.
+- **Min. centers** defaults to 2.5″ in integrated mode. The spacing check starts outside the adjustable dashed connection circle, initially half the transition distance up to 24″. Lines converge schematically inside this circle. Verify the actual port takeoffs, minimum spacing and bend limits with the tubing and manifold manufacturers.
+- Beyond the transition, straight runs follow the floor axes. The router reserves parallel lanes at the group's pipe spacing or the selected **Custom spacing**, then shortens nearby passes. The pipe grid follows the routing corridor and is independent of the drawing's snap grid. Both leads count toward coverage and loop length. Set **Min. bend radius** in the PEX settings to size automatic feed bends on rectangular layouts.
+- Amber highlights identify feeds that fail spacing or transition checks. **Highlight congested piping** controls the overlay only. A flagged preview is blocked from locking and installation sign-off. Try a longer transition, adjust the manifold location or split the group. Use custom spacing only where the design allows it. Check **Optimize routes → Show gaps** before installation. Small or irregular groups may need manual editing.
+
+## Routing around adjoining keep-outs
 
 Open **Routes** to recalculate an unlocked group. When aligned keep-outs form one obstruction along a wall, the router turns in front of it. It also checks a spiral layout with loop boundaries at the ends of the obstruction so adjacent loops can reach the wall.
 
@@ -132,7 +141,7 @@ A corridor through a keep-out, a narrow passage or overlapping obstacles can pre
 
 ## Manifold feeds and individual locks
 
-1. Under **Piping**, select a manifold → **Feed spacing & corridor**. Enter centerline spacing between feeds on that manifold. The router uses the pitch to lay out parallel lanes and checks separation outside the dashed connection circle. Zero keeps the original automatic pitch and disables the check. The circle allows the schematic feeds to converge at the marker. Verify physical connections, clearances and bends on site.
+1. Under **Piping**, select a manifold → **Feed spacing & corridor**. Enter centerline spacing between feeds on that manifold. The router uses the pitch to lay out parallel lanes and checks separation outside the dashed connection circle. With integration off, zero keeps the original automatic pitch and disables the check. The circle allows the schematic feeds to converge at the marker. Verify physical connections, clearances and bends on site.
 2. Leave the direction on **Automatic**, or reserve a horizontal or vertical strip through each assigned rectangular group. Set its full width and signed center offset. Positive moves down or right. The blue strip excludes floor passes. Feeds may extend outside it as needed. Some irregular rooms require Automatic or a group split.
 3. Open **Routes**. Use the padlock beside a run, or **Edit → Lock edits**. Change the pattern and press **Show on plan** to save. A partial lock keeps the loop count, ports and spacing while regenerating unlocked paths. If the combination fails validation the planner warns and tries the last saved layout. If that also fails, the group is suspended. Unlock the whole group to change its port schedule.
 4. In **Optimize routes**, enable **Suggest manifold positions** to test alternate locations one manifold at a time. The search skips locked connections, respects exclusions and lists movement distances. Review the diagram before **Use layout → Show on plan**. Changes stay in preview until applied.

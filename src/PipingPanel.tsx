@@ -1,5 +1,5 @@
 import { defaultPitch, validPitch, manifoldSize, validBody } from './ports.ts'
-import { validFeeds, type FeedRules } from './feeds.ts'
+import { connectionRadius, innerPitch, transitionLength, validFeeds, type FeedRules } from './feeds.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
 import { nearWall, validDistance, wallRules, setbackSummary, type Setbacks } from './setbacks.ts'
@@ -493,6 +493,8 @@ function BoilerPanel({ plan, schedule, placeBoiler, changeBoiler, units, notify 
 function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
   const r = m.feeds ?? {}
   const factor = props.units === 'ft' ? 1 : 25.4
+  const perUnit = props.units === 'ft' ? 12 : 1 / 0.0254
+  const conflict = props.routes?.find((route) => route.row.manifold?.id === m.id && route.crowded)
   function change(next: FeedRules) {
     if (!validFeeds(next))
       return props.notify(
@@ -500,13 +502,27 @@ function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
       )
     props.change({ ...m, feeds: next })
   }
-  function input(key: 'spacing' | 'radius' | 'width' | 'offset', name: string, initial = 0) {
+  function input(
+    key: 'spacing' | 'outerSpacing' | 'radius' | 'width' | 'offset',
+    name: string,
+    initial = 0,
+  ) {
     return (
       <Value
         numeric={key !== 'offset'}
         label={name + (factor === 1 ? ' (in)' : ' (mm)')}
-        value={String(+((r[key] ?? initial) * factor).toFixed(3))}
-        apply={(s) => change({ ...r, [key]: s ? +s.replace(',', '.') / factor : undefined })}
+        value={String(+((key === 'spacing' ? innerPitch(m) : (r[key] ?? initial)) * factor).toFixed(3))}
+        apply={(s) => {
+          const v = s ? +s.replace(',', '.') / factor : undefined
+          if (
+            r.integrated &&
+            (key === 'spacing' || key === 'outerSpacing') &&
+            v !== undefined &&
+            !(v > 0)
+          )
+            return props.notify('Enter a positive center spacing.')
+          change({ ...r, [key]: v })
+        }}
       />
     )
   }
@@ -516,15 +532,73 @@ function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
         Feed spacing &amp; corridor
         <ChevronDown size={16} />
       </summary>
+      <label className="groupChoice contactRule">
+        <input
+          type="checkbox"
+          checked={!!r.integrated}
+          onChange={(e) => change({ ...r, integrated: e.target.checked })}
+        />
+        Integrate feeds into floor pattern
+      </label>
+      {r.integrated && (
+        <>
+          <Value
+            numeric
+            label={'Maximum transition (' + props.units + ')'}
+            value={String(+(transitionLength(m) / perUnit).toFixed(5))}
+            apply={(v) => {
+              const transition = v ? +v.replace(',', '.') * perUnit : undefined
+              if (transition !== undefined && !(transition > 0 && transition <= 1200))
+                return props.notify('Enter a positive transition up to 100 ft or 30.48 m.')
+              change({ ...r, transition })
+            }}
+          />
+          <p>
+            Measured from the manifold along each lead. White dots mark where grid spacing starts on the
+            plan.
+          </p>
+          <label>
+            Spacing beyond transition
+            <select
+              value={r.outerSpacing === undefined ? 'match' : 'custom'}
+              onChange={(e) =>
+                change({
+                  ...r,
+                  outerSpacing:
+                    e.target.value === 'match' ? undefined : (props.plan.pex ?? defaults).spacing,
+                })
+              }
+            >
+              <option value="match">Match floor spacing</option>
+              <option value="custom">Custom spacing</option>
+            </select>
+          </label>
+          {r.outerSpacing !== undefined && input('outerSpacing', 'Grid centers')}
+        </>
+      )}
       <div className="pexFields">
-        {input('spacing', 'Min. centers')}
-        {input('radius', 'Connection radius', 12)}
+        {input('spacing', 'Min. centers', innerPitch(m))}
+        {input('radius', 'Connection radius', connectionRadius(m))}
       </div>
       <p>
-        Minimum between feed centerlines on this manifold outside the dashed circle. Enter the required
-        pitch for your tubing. Zero disables the spacing check. Automatic connections converge at the
-        marker. Verify the takeoffs on site.
+        {r.integrated
+          ? 'Minimum centers apply outside the dashed connection circle. Allow for port takeoffs inside it. Check spacing and bends against your tubing requirements.'
+          : 'Minimum between feeds outside the dashed circle. Zero disables the check. Enable integration to spread long leads onto the floor grid.'}
       </p>
+      <label className="groupChoice contactRule">
+        <input
+          type="checkbox"
+          checked={r.highlight !== false}
+          onChange={(e) => change({ ...r, highlight: e.target.checked })}
+        />
+        Highlight congested piping
+      </label>
+      {conflict && (
+        <p className="issue" role="alert">
+          {r.highlight !== false ? 'Amber lines need review. ' : ''}
+          {conflict.issues.join(' ')}
+        </p>
+      )}
       <label>
         Corridor direction
         <select

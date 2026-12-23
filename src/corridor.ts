@@ -1,3 +1,4 @@
+import { gridPitch, transitionLength } from './feeds.ts'
 import { islandTurns, type Notch } from './islands.ts'
 import type { Point, Pattern, Room } from './model.ts'
 import type { CircuitPlan } from './piping.ts'
@@ -306,7 +307,7 @@ export function* corridors(
       // Peel the nearest feeds off first. The farthest pipes stay closest
       // to the corridor axis, so a turn never cuts through a longer feed.
       const lanes = new Map<number, Point[]>()
-      const pitch = rules?.spacing || Math.min(2.5, s / 2)
+      const pitch = rules?.integrated ? gridPitch(m, s) : rules?.spacing || Math.min(2.5, s / 2)
       const offsets = new Map<number, number>()
       const targets = strips.flatMap(({ y, next }) => [y, next])
       for (const sign of [-1, 1]) {
@@ -325,6 +326,61 @@ export function* corridors(
           // corridor slides sideways to balance unequal pass lengths.
           alongX !== alongY && shift && !mains.length ? s / 4 : pitch * ordered.length,
         )
+        if (rules?.integrated && !exit && !lip) {
+          // Split the fan at 45 degrees. Keep compact takeoffs inside the
+          // transition. When space is insufficient, checkFeeds flags the
+          // compressed candidate so it remains a diagnostic preview only.
+          const t = transitionLength(m)
+          const opposite = Math.min(...targets.filter((y) => sign * y <= 0).map(Math.abs))
+          const first = Math.min(Math.abs(ordered.at(-1) ?? 0), Math.max(pitch / 2, pitch - opposite))
+          const origin = world(0, 0)
+          const along = swap ? 'y' : 'x',
+            across = swap ? 'x' : 'y'
+          const dx = side * (origin[along] - marker![along])
+          const dy = sign * (origin[across] - marker![across])
+          // The farthest connections leave parallel to the corridor. The
+          // others first travel across the grid, then turn into their lane.
+          const vertical = Math.max(
+            0,
+            Math.min(ordered.length, Math.floor((t * Math.SQRT1_2 - dx) / pitch + 0.5)),
+          )
+          const outer = ordered.length - vertical
+
+          const yEdge = t * Math.SQRT1_2
+          const scale = outer ? Math.min(1, Math.max(0, yEdge - dy) / (first + (outer - 1) * pitch)) : 1
+          ordered.forEach((y, i) => {
+            let offset = (i + 0.5) * pitch
+            offsets.set(y, offset)
+            const lane: Point[] = []
+            const outside = sign > 0 ? top : -bottom
+            if (outside > 0 && i === ordered.length - 1 && sideClearance > 0)
+              offset = Math.min(offset, sideClearance * 0.98)
+            const x = dx + offset,
+              height = dy + Math.abs(y)
+            const at = (u: number, v: number) => world(side * (u - dx), sign * (v - dy))
+            const angle = (((i + 0.5) / ordered.length) * Math.PI) / 2
+            if (i < vertical || x <= 0) {
+              const rise = Math.min(
+                height,
+                Math.max(outside > 0 ? Math.min(t / 2, height / 2) : 0, Math.abs(x) / Math.tan(angle)),
+                Math.sqrt(Math.max(0, t * t - x * x)),
+              )
+              if (rise > 1e-6 && rise < height - 1e-6 && Math.abs(x) > 1e-6) lane.push(at(x, rise))
+            } else {
+              const level = Math.min(height, dy + (first + (ordered.length - 1 - i) * pitch) * scale)
+              const width = Math.min(
+                x,
+                Math.max(dx + (vertical - 0.5) * pitch, level * Math.tan(angle)),
+                Math.sqrt(Math.max(0, t * t - level * level)),
+              )
+              if (width < x - 1e-6) lane.push(at(width, level))
+              if (level < height - 1e-6) lane.push(at(x, level))
+            }
+            lane.push(world(side * offset, y))
+            lanes.set(y, lane)
+          })
+          continue
+        }
         ordered.forEach((y, i) => {
           const offset = lip + (i + 1) * pitch
           offsets.set(y, offset)
@@ -384,6 +440,7 @@ export function* corridors(
         // with an odd number of passes running alongside the keep-out.
         let supplyY = y
         if (
+          !rules?.integrated &&
           !interior &&
           n === 1 &&
           count > 1 &&
@@ -512,7 +569,7 @@ export function perimeterRuns(
   const left = ends.filter((p) => p.x < s)
   const right = ends.filter((p) => p.x > width - s)
   if (left.length + right.length !== ends.length) return
-  const pitch = m.feeds?.spacing || Math.min(2.5, s / 2)
+  const pitch = m.feeds?.integrated ? gridPitch(m, s) : m.feeds?.spacing || Math.min(2.5, s / 2)
   const nearInset = Math.max(s / 2, (left.length + 1) * pitch)
   const farInset = Math.max(s / 2, (right.length + 1) * pitch)
   if (nearInset + farInset + 2 * s >= width) return

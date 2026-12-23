@@ -740,6 +740,7 @@ function App({ start }: { start: Project }) {
                 id: crypto.randomUUID(),
                 name: 'Manifold ' + n,
                 ports: 6,
+                feeds: { integrated: true },
                 vertical: false,
               }
               commit({ ...plan, manifolds: [...manifolds, item] })

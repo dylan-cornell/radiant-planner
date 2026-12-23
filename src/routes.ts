@@ -1,5 +1,5 @@
-import { crowded, crowdMessage, inCorridor } from './feeds.ts'
-import { leadGeometry, type LeadGeometry } from './leadBends.ts'
+import { checkFeeds, crowdMessage, inCorridor } from './feeds.ts'
+import { leadGeometry, leadTurn, type LeadGeometry } from './leadBends.ts'
 import { wallProblem, floorBands, routingGroup } from './setbacks.ts'
 import { balanceRows } from './balance.ts'
 import { overlaps } from './boiler.ts'
@@ -280,6 +280,7 @@ function loop(
     points,
     bends,
     trace,
+    spacing: pex.spacing,
     minRadius,
     tight: minRadius + 1e-6 < (pex.radius ?? 0),
     floor,
@@ -329,6 +330,7 @@ export type Loop = ReturnType<typeof loop> & {
 export type Route = {
   feedConflict?: boolean
   crowded?: boolean
+  congested?: Set<Point[]>
   row: CircuitPlan
   pattern: Pattern
   loops: Loop[]
@@ -381,7 +383,12 @@ function rankFields(choices: Loop[][], row: CircuitPlan, onCrowded?: () => void,
       const spread = peak - Math.min(...lengths)
       const missed = Math.max(0, spread - (mean * tolerance) / 100)
       const travel = loops.reduce((n, l) => n + l.travel, 0) / loops.length
-      const unused = Math.max(0, row.floor - loops.reduce((n, l) => n + l.floor, 0)) / loops.length
+      const unused =
+        Math.max(
+          0,
+          (row.floorTarget ?? row.floor) -
+            loops.reduce((n, l) => n + l.floor + (row.manifold?.feeds?.integrated ? l.travel : 0), 0),
+        ) / loops.length
       const excess = Math.max(0, peak - row.pex.limit)
       const cost =
         (goal === 'balance' ? missed * 6 + spread : 0.28 * spread) +
@@ -390,6 +397,8 @@ function rankFields(choices: Loop[][], row: CircuitPlan, onCrowded?: () => void,
       return { loops, excess, cost, tight: loops.some((l) => l.tight) }
     })
     .sort((a, b) => Number(a.tight) - Number(b.tight) || a.excess - b.excess || a.cost - b.cost)
+  let preview: Loop[] | undefined
+  let fewest = Infinity
   for (const { loops } of options) {
     if (loops.some((l) => inCorridor(row.manifold, l.points))) continue
     const paths: Point[][] = []
@@ -410,10 +419,21 @@ function rankFields(choices: Loop[][], row: CircuitPlan, onCrowded?: () => void,
       // An early turn near an island can steal a pass already used by a detour.
       if ((detours || loops.some((l) => l.pickups)) && loops.some((_, i) => floorProblem(loops, i)))
         continue
-      if (!crowded(row.manifold, paths)) return loops
+      const { conflicts } = checkFeeds(row.manifold, loops)
+      if (!conflicts.size) return loops
+      // Keep only a crossing-free diagnostic preview if no fit exists.
+      if (
+        row.manifold?.feeds?.integrated &&
+        conflicts.size < fewest &&
+        (!preview || !loops.some((l) => l.over || l.tight))
+      ) {
+        preview = loops
+        fewest = conflicts.size
+      }
       onCrowded?.()
     }
   }
+  return preview
 }
 
 export function field(
@@ -483,7 +503,7 @@ function buildField(
   const partialRows = pattern === 'serpentine' && row.optimization?.partialRows
   function shifts(extent: number) {
     const steps = [0]
-    if (count > 1 && count <= 16 && row.floor / row.pex.spacing < 12000)
+    if (count > 1 && count <= 16 && (row.floorTarget ?? row.floor) / row.pex.spacing < 12000)
       for (let d = 0.5; d <= extent; d += 0.5) steps.push(-d, d)
     return steps
   }
@@ -498,10 +518,20 @@ function buildField(
       runs.reduce((n, r) => n + r.points.length, 0) > (edges.island ? Math.min(budget, 4096) : budget)
     )
       return
-    const ls = runs.map(({ points, leads, band }, i) => ({
-      ...loop(points, row, i, connect, leads),
-      band,
-    }))
+    const ls = runs.map(({ points, leads, band }, i) => {
+      const radius = row.pex.radius
+      const curves =
+        row.manifold?.feeds?.integrated && radius
+          ? leads.map((path) => {
+              const controls = path.map((p, j) =>
+                leadTurn(path, j) ? { ...p, bendRadius: radius } : p,
+              )
+              return leadGeometry(controls, radius)
+            })
+          : undefined
+      return { ...loop(points, row, i, connect, curves?.map((c) => c.trace) ?? leads, curves), band }
+    })
+    if (ls.some((l) => l.curves?.some((c) => c.error))) return
     if (row.divisions) {
       const paths = balanceRows(
         ls,
@@ -511,7 +541,7 @@ function buildField(
       )
       choices.push(
         ls.map((l, i) => ({
-          ...loop(paths?.[i] ?? l.points, row, i, connect, l.leads),
+          ...loop(paths?.[i] ?? l.points, row, i, connect, l.leads, l.curves),
           band: { ...l.band!, share: row.divisions![i].share },
         })),
       )
@@ -524,7 +554,7 @@ function buildField(
     const paths = balanceRows(ls, row.pex, chosen)
     if (!paths || paths.reduce((n, p) => n + p.length, 0) > budget) return
     const adjusted = paths.map((p, i) => ({
-      ...loop(p, row, i, connect, ls[i].leads),
+      ...loop(p, row, i, connect, ls[i].leads, ls[i].curves),
       band: ls[i].band ? { ...ls[i].band!, share: chosen[i] } : undefined,
       pickups: (p.length - ls[i].points.length) / 6,
     }))
@@ -535,6 +565,7 @@ function buildField(
     !!row.divisions ||
     !!row.walls?.length ||
     !!row.manifold?.feeds?.axis ||
+    !!row.manifold?.feeds?.integrated ||
     !!row.manifold?.feeds?.spacing
   if (
     (!regular || constrained) &&
@@ -554,12 +585,20 @@ function buildField(
     const choices: Loop[][] = []
     const extent = partialRows && edges.cuts.length ? 4 : alongX !== alongY || regular ? 3 : 1.5
     const steps = row.divisions || row.manifold.feeds?.axis ? [0] : shifts(extent)
+    if (row.manifold.feeds?.integrated && steps.length > 1) {
+      const step = (row.manifold.feeds.outerSpacing ?? row.pex.spacing) / (2 * row.pex.spacing)
+      if (!steps.includes(step)) steps.push(-step, step)
+    }
     if (edges.island && !row.divisions && !row.manifold.feeds?.axis) {
       // Try placing the lanes on either side if the island blocks the
       // natural axis. Allow space for the outward and returning pipes.
       const m = row.manifold,
         s = row.pex.spacing
-      const margin = s + (m.feeds?.spacing || Math.min(2.5, s / 2)) * count * 2
+      const margin =
+        s +
+        (m.feeds?.integrated ? (m.feeds.outerSpacing ?? s) : m.feeds?.spacing || Math.min(2.5, s / 2)) *
+          count *
+          2
       for (const q of edges.cuts.filter((q) => !q.atX && !q.atY).slice(0, 3)) {
         if (alongX) steps.push((q.x - margin - m.x) / s, (q.x + q.w + margin - m.x) / s)
         if (alongY) steps.push((q.y - margin - m.y) / s, (q.y + q.h + margin - m.y) / s)
@@ -569,19 +608,48 @@ function buildField(
     // connection circle. Try finer offsets near the marker as well.
     if (row.manifold.feeds?.spacing && steps.length > 1 && row.optimization)
       steps.push(-1 / 6, 1 / 6, -1 / 3, 1 / 3)
-    for (const step of steps)
-      for (const runs of corridors(row, pattern, step * row.pex.spacing, mains, edges, originalGroup))
-        consider(choices, runs, free)
-    const best = row.divisions
-      ? choices[0]
-      : rankFields(
-          choices,
-          row,
-          () => {
-            spacingConflict = true
-          },
-          edges.island,
-        )
+    const trial = (candidate: CircuitPlan) => {
+      choices.length = 0
+      for (const step of steps)
+        for (const runs of corridors(
+          candidate,
+          pattern,
+          step * row.pex.spacing,
+          mains,
+          edges,
+          originalGroup,
+        ))
+          consider(choices, runs, free)
+      return row.divisions
+        ? choices[0]
+        : rankFields(
+            choices,
+            row,
+            () => {
+              spacingConflict = true
+            },
+            edges.island,
+          )
+    }
+    let best = trial(row)
+    const rules = row.manifold.feeds
+    // A maximum is not a target. A shorter fan can fit even when the
+    // largest fan collides with a nearby turn. Apply the original limits.
+    if (
+      rules?.integrated &&
+      !row.divisions &&
+      (rules.transition ?? 48) > 48 &&
+      (!best || checkFeeds(row.manifold, best).problem)
+    ) {
+      for (const transition of [72, 48]) {
+        if (transition >= (rules.transition ?? 48)) continue
+        const option = trial({ ...row, manifold: { ...row.manifold, feeds: { ...rules, transition } } })
+        if (option && !checkFeeds(row.manifold, option).problem) {
+          best = option
+          break
+        }
+      }
+    }
     if (best)
       return {
         regular: true,
@@ -592,6 +660,10 @@ function buildField(
   }
   if (row.divisions)
     throw Error('No route fits these boundaries. Check the corridor, wall clearances and obstacles.')
+  if (row.manifold?.feeds?.integrated && rectangle && (alongX || alongY))
+    throw Error(
+      'No clear grid route fits. Review feed spacing, bend radius, obstacles and manifold position.',
+    )
   if (row.manifold?.feeds?.axis && spacingConflict) throw Error(crowdMessage)
   if (row.manifold?.feeds?.axis)
     throw Error(
@@ -798,17 +870,18 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
     }
   }
   for (const m of new Set(routes.map((r) => r.row.manifold))) {
-    if (!m?.feeds?.spacing) continue
+    if (!m?.feeds?.spacing && !m?.feeds?.integrated) continue
     const bank = routes.filter((r) => r.row.manifold?.id === m.id)
-    if (
-      crowded(
-        m,
-        bank.flatMap((r) => r.loops.flatMap((l) => l.leads)),
-      )
+    const { conflicts, problem } = checkFeeds(
+      m,
+      bank.flatMap((r) => r.loops),
     )
+    if (problem)
       for (const r of bank) {
+        if (!r.loops.some((l) => l.leads.some((path) => conflicts.has(path)))) continue
         r.crowded = true
-        r.issues.push(crowdMessage)
+        r.congested = conflicts
+        r.issues.push(problem)
       }
   }
   for (const r of routes) {

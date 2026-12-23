@@ -1,3 +1,4 @@
+import { innerPitch, connectionRadius } from './feeds.ts'
 import { ManifoldMark } from './ManifoldBody.tsx'
 import { manifoldBounds, manifoldCorners } from './ports.ts'
 import { GridLayer, ViewerGrid } from './Grid.tsx'
@@ -627,9 +628,9 @@ function ManifoldLayer({
             <title>
               {m.name} · {bank.filter(Boolean).length}/{m.ports} ports
             </title>
-            {m.feeds?.spacing && focus ? (
+            {innerPitch(m) && focus ? (
               <circle
-                r={(m.feeds.radius ?? 12) * c.s}
+                r={connectionRadius(m) * c.s}
                 fill="#ed58270c"
                 stroke="#c5571c"
                 strokeDasharray="5 4"

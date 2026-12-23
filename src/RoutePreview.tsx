@@ -207,7 +207,7 @@ export function RoutePreview({
       {(over > 0 || missing > 0 || blocked > 0 || tight > 0 || conflicts > 0 || crowded) && (
         <p role="alert" className="issue">
           {[
-            crowded ? 'Feed spacing conflict' : '',
+            crowded ? 'Feed spacing conflict · review before installation' : '',
             conflicts
               ? conflicts +
                 (conflicts === 1 ? ' group with crossing feeds' : ' groups with crossing feeds')

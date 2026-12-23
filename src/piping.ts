@@ -1,5 +1,5 @@
 import { validPitch, validBody } from './ports.ts'
-import { validFeeds, type FeedRules } from './feeds.ts'
+import { checkFeeds, validFeeds, type FeedRules } from './feeds.ts'
 import { wallRules, nearWall, floorBands, type Wall } from './setbacks.ts'
 import { boilerLines, reserved, type Mains } from './boiler.ts'
 import { coverage } from './geometry.ts'
@@ -107,6 +107,7 @@ export function estimate(net: number, pex: Pex, distance: number) {
 type Port = { group: Room; loop: number }
 export type CircuitPlan = ReturnType<typeof estimate> & {
   bankRef?: string
+  floorTarget?: number
   group: Room
   divisions?: import('./corridor.ts').Band[]
   colorLoops?: boolean
@@ -184,12 +185,25 @@ export function sizeFor(plan: Plan, group: Room, net: number, manifold: Manifold
           (l) =>
             l.travel +
             2 * pex.allowance +
-            (regular ? Math.max(l.floor, initial.floor / amount) : l.floor),
+            (regular && !manifold.feeds?.integrated
+              ? Math.max(l.floor, initial.floor / amount)
+              : l.floor),
         ),
       )
       if (loops.some((l) => l.travel + 2 * pex.allowance >= pex.limit)) break
-      last = { floor: initial.floor, leads, count: amount, total: initial.floor + amount * leads }
-      if (need <= pex.limit + 1e-6) return { ...last, manifold, reason: '' }
+      // Integrated leads already occupy floor area. Charge the measured
+      // floor and both leads once instead of adding travel to the area estimate.
+      const floor = manifold.feeds?.integrated ? loops.reduce((n, l) => n + l.floor, 0) : initial.floor
+      last = { floor, leads, count: amount, total: floor + amount * leads }
+      if (need <= pex.limit + 1e-6)
+        return {
+          ...last,
+          manifold,
+          reason: '',
+          ...(manifold.feeds?.integrated
+            ? { floorTarget: initial.floor, feedIssue: checkFeeds(manifold, loops).problem }
+            : {}),
+        }
       if (amount < count) break
       count = Math.max(count, amount)
     } catch (error) {
@@ -368,7 +382,11 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     .sort((a, b) => b.floor - a.floor)
   for (const row of auto) {
     if (!row.floor) continue
-    const options = candidates(row).sort((a, b) => a.count * a.leads - b.count * b.leads)
+    const options = candidates(row).sort(
+      (a, b) =>
+        Number('feedIssue' in a && !!a.feedIssue) - Number('feedIssue' in b && !!b.feedIssue) ||
+        a.count * a.leads - b.count * b.leads,
+    )
     const choice = options.find(
       (o) => !o.reason && o.count > 0 && o.count <= banks.get(o.manifold.id)!.filter((p) => !p).length,
     )

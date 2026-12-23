@@ -1,3 +1,4 @@
+import { gridEntry } from './feeds.ts'
 import { loopLabel } from './ports.ts'
 import { leadPath } from './leadBends.ts'
 import { color, loopInk } from './geometry.ts'
@@ -24,7 +25,7 @@ export function RouteLayer({
     !!focus && routes.some((r) => r.row.group.id === focus || r.row.manifold?.id === focus)
   return (
     <g pointerEvents="none">
-      {routes.map(({ row, loops }) => {
+      {routes.map(({ row, loops, congested }) => {
         const { group, pex } = row
         const dim = highlight && group.id !== focus && row.manifold?.id !== focus
         if (sheet && dim) {
@@ -146,6 +147,10 @@ export function RouteLayer({
                     const d = l.curves
                       ? leadPath(l.curves[j])
                       : 'M' + path.map((p) => p.x + ',' + p.y).join(' ')
+                    const entry =
+                      m?.feeds?.integrated && focus === m.id && !sheet
+                        ? gridEntry(path, !!j, m)
+                        : undefined
                     const weight = Math.min(3.2, Math.max(0.8, Math.min(1.6, c.s * 1.45), pitch * 0.17))
                     return (
                       <g
@@ -155,6 +160,16 @@ export function RouteLayer({
                         strokeLinecap="round"
                         transform={'translate(' + c.x + ' ' + c.y + ') scale(' + c.s + ')'}
                       >
+                        {m?.feeds?.highlight !== false && congested?.has(path) && (
+                          <path
+                            data-congested=""
+                            d={d}
+                            vectorEffect="non-scaling-stroke"
+                            stroke="#ff9d12"
+                            strokeOpacity={0.68}
+                            strokeWidth={weight + 5}
+                          />
+                        )}
                         <path
                           d={d}
                           vectorEffect="non-scaling-stroke"
@@ -170,6 +185,17 @@ export function RouteLayer({
                           strokeWidth={weight}
                           strokeDasharray={j ? '5 7' : undefined}
                         />
+                        {entry && (
+                          <circle
+                            data-transition=""
+                            cx={entry.x}
+                            cy={entry.y}
+                            r={Math.min(3.5, pitch / 4) / c.s}
+                            fill="white"
+                            stroke="#107765"
+                            strokeWidth={1.4 / c.s}
+                          />
+                        )}
                       </g>
                     )
                   })}
