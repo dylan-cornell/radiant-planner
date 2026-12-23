@@ -70,6 +70,7 @@ type Props = {
   setTool: (tool: Tool) => void
   units: Units
   snap: boolean
+  positionKeepout: (zone: Room) => void
   showGrid: boolean
   step: number
   dimensions: boolean
@@ -783,6 +784,7 @@ export function Canvas({
   setTool,
   units,
   snap,
+  positionKeepout,
   showGrid,
   step,
   dimensions,
@@ -1075,7 +1077,10 @@ export function Canvas({
         aim(undefined)
       }
     } else if (g.op === 'draw') notify('Drag across empty space to draw a room.')
-    else if (tool === 'select' && !g.room && distance(g.start, pixel(e)) < 3) select('')
+    else if (tool === 'select' && distance(g.start, pixel(e)) < 3) {
+      if (!g.room) select('')
+      else if (piping && g.room.kind === 'keepout') positionKeepout(g.room)
+    }
     current.current = undefined
     draft.current = undefined
     setPreview(undefined)

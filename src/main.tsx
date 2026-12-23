@@ -1,3 +1,4 @@
+import { KeepoutPosition } from './KeepoutPosition.tsx'
 import { GridButton, useGridVisibility, ViewerGridProvider } from './Grid.tsx'
 import { InstallationDrawings } from './InstallationDrawings.tsx'
 import { HeatDesign } from './HeatDesign.tsx'
@@ -18,6 +19,7 @@ import { containsPoint, color, coverage, footprint, perimeter, palette, typeName
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  LocateFixed,
   Thermometer,
   ClipboardCheck,
   Flame,
@@ -165,6 +167,7 @@ function App({ start }: { start: Project }) {
   const [menu, setMenu] = useState(''),
     [modal, setModal] = useState(''),
     [open, setOpen] = useState(false)
+  const [positionId, setPositionId] = useState('')
   const [saving, setSaving] = useState(true)
   const [saved, setSaved] = useState(false),
     [message, setMessage] = useState('')
@@ -426,6 +429,20 @@ function App({ start }: { start: Project }) {
     setLayer(toHeating ? 'heating' : 'rooms')
     select((toHeating ? plan.zones : plan.rooms)?.[0]?.id || '')
   }
+  const positioning =
+    modal === 'Position keep-out'
+      ? plan.zones?.find((z) => z.kind === 'keepout' && z.id === positionId)
+      : undefined
+  function positionKeepout(zone: Room) {
+    setPositionId(zone.id)
+    setModal('Position keep-out')
+  }
+  const positionButton = layer === 'heating' && selected?.kind === 'keepout' && tool === 'select' && (
+    <button className="placeKeepout" aria-haspopup="dialog" onClick={() => positionKeepout(selected)}>
+      <LocateFixed size={16} />
+      Position keep-out
+    </button>
+  )
   const autoButton = (mobile = false) => (
     <button
       className={mobile ? 'mobileGenerate' : 'autoGroups'}
@@ -738,6 +755,7 @@ function App({ start }: { start: Project }) {
           setTool={changeTool}
           units={units}
           snap={snap}
+          positionKeepout={positionKeepout}
           showGrid={grid.visible}
           step={step}
           dimensions={dims}
@@ -765,6 +783,7 @@ function App({ start }: { start: Project }) {
             </span>
             <ChevronUp />
           </button>
+          {positionButton}
           {autoButton(true)}
           {routeButton}
           {installButton}
@@ -803,6 +822,7 @@ function App({ start }: { start: Project }) {
               </button>
               {installButton}
             </div>
+            {positionButton}
           </div>
           {piping ? (
             <PipingPanel
@@ -1183,7 +1203,20 @@ function App({ start }: { start: Project }) {
             <X />
           </button>
         </div>
-        {modal === 'Project library' ? (
+        {positioning ? (
+          <KeepoutPosition
+            plan={plan}
+            zone={positioning}
+            units={units}
+            cancel={() => setModal('')}
+            apply={(next) => {
+              patch(positioning, { x: next.x, y: next.y })
+              setModal('')
+              setOpen(false)
+              notify('Keep-out positioned. Undo to restore its previous location.')
+            }}
+          />
+        ) : modal === 'Project library' ? (
           <Library
             current={{ ...project, plan }}
             saved={saved}
@@ -1258,6 +1291,11 @@ function App({ start }: { start: Project }) {
               <strong>Heat &amp; flow</strong> in the side panel or Export menu estimates room loads and
               slab spacing. Review Settings first. Choose Show on plan in Routes to see flow targets by
               port and the estimated circulator duty point.
+            </p>
+            <p>
+              <strong>Position keep-out</strong> appears when you select a keep-out in Heating. In
+              Piping, tap the keep-out directly. Choose a room, pick the sides to measure from and enter
+              the offsets in inches or millimeters. Apply position bypasses Snap.
             </p>
             <p>
               Use Boiler (T) to place one boiler on the slab or a wall. In Piping, set main pipe spacing

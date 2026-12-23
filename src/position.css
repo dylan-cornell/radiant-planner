@@ -1,0 +1,222 @@
+button.placeKeepout {
+  font-size: 13px;
+  font-weight: 640;
+  background: #12675e;
+  color: white;
+  min-height: 39px;
+}
+button.placeKeepout:hover:not(:disabled) {
+  background: #0f554e;
+}
+.panelTools .placeKeepout {
+  margin-top: 6px;
+  width: 100%;
+}
+.mobileActions .placeKeepout {
+  position: absolute;
+  right: 0;
+  bottom: 104px;
+  padding: 0 13px;
+  box-shadow: 0 3px 12px #1723381a;
+  min-height: 42px;
+}
+.mobileActions:has(.installButton) .placeKeepout {
+  right: 110px;
+}
+@media (max-width: 600px) {
+  .mobileActions .placeKeepout,
+  .mobileActions:has(.installButton) .placeKeepout {
+    left: 0;
+    right: auto;
+  }
+}
+@media (max-height: 560px) and (min-width: 601px) {
+  .mobileActions .placeKeepout,
+  .mobileActions:has(.installButton) .placeKeepout {
+    right: 0;
+    bottom: 104px;
+  }
+}
+dialog:has(.kp) {
+  width: 524px;
+  padding: 18px 22px;
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+}
+dialog:has(.kp) > .heading {
+  margin-bottom: 5px;
+}
+.kpInfo,
+.kpNudge,
+.kpNudge label,
+.kpNudge > div,
+.kpSides,
+.kpActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.kpInfo {
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kpInfo strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kpInfo span {
+  flex-shrink: 0;
+}
+.kpMap {
+  width: 100%;
+  max-height: 29dvh;
+  background: #f5f8fa;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.kpRefs,
+.kpFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 12px 0;
+}
+.kpRefs,
+.kpFields label {
+  font-size: 12px;
+  color: #516278;
+  font-weight: 550;
+}
+.kp select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #d9dfe7;
+  background: white;
+  border-radius: 7px;
+  color: #26354a;
+  height: 38px;
+  font-size: 14px;
+  padding: 0 8px;
+}
+.kpRefs select,
+.kpRefs .kpSides,
+.kp input {
+  margin-top: 5px;
+}
+.kpSides {
+  background: #edf1f5;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+}
+.kpSides button {
+  min-height: 32px;
+  flex: 1;
+  padding: 0 6px;
+  color: #526174;
+  font-size: 13px;
+}
+.kpSides button[aria-pressed='true'] {
+  background: white;
+  color: #11695f;
+  font-weight: 670;
+  box-shadow: 0 1px 3px #22304526;
+}
+.kpFields label {
+  margin-top: 9px;
+}
+.kpCenter {
+  width: 100%;
+  min-height: 33px;
+  font-size: 12px;
+  color: #12675e;
+  padding: 0 3px;
+  font-weight: 600;
+}
+.kpNudge {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+}
+.kpNudge select {
+  width: auto;
+}
+.kpNudge button {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+}
+.kp p {
+  margin: 9px 0 3px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.kp p[role] {
+  color: #9d3f16;
+  background: #fff1e2;
+  padding: 8px;
+  border-radius: 6px;
+}
+.kpActions {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.kpActions button:first-child {
+  margin-right: auto;
+  color: #5a6a80;
+}
+.kpActions button.primary {
+  width: auto;
+  margin: 0;
+  padding: 0 13px;
+}
+@media (max-width: 600px) {
+  dialog:has(.kp) {
+    padding: 12px;
+  }
+  .kp select {
+    font-size: 16px;
+  }
+  .kpRefs,
+  .kpFields {
+    gap: 9px;
+    margin: 10px 0;
+  }
+  .kpActions button,
+  .kpActions button.primary {
+    font-size: 13px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .kpNudge select {
+    padding-inline: 4px;
+    font-size: 14px;
+  }
+  .kpNudge > div {
+    gap: 4px;
+  }
+  .kpNudge button {
+    width: 35px;
+  }
+}
+@media (max-width: 360px) {
+  .kpNudge label {
+    display: block;
+  }
+  .kpActions button svg {
+    display: none;
+  }
+  .kpSides button {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+  .kpCenter {
+    font-size: 11px;
+  }
+}

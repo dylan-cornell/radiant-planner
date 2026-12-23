@@ -4,7 +4,18 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.1 · Professional installation drawings and optional viewing grids**
+**v1.3.2 · Precise keep-out positioning**
+
+## Positioning a keep-out
+
+1. In **Heating**, select the keep-out and choose **Position keep-out**. In **Piping**, use **Select** and tap the keep-out directly.
+2. Choose a room or **Entire floor** as the reference. Choose **Left** or **Right** and **Top** or **Bottom**. Measure to the nearest **Edge** of the keep-out or to its **Center**. Changing sides or switching between edge and center recalculates the displayed distances without moving the shape.
+3. Enter both offsets. In ft/in mode, plain numbers are inches. Try `7 5/8` or `2′ 6″`. In metric mode, plain numbers are millimeters. Both `450` and `0.45 m` give the same distance. You can also center each axis or use the nudge arrows.
+4. Check the preview and choose **Apply position**. The move bypasses grid snapping and can be undone in one step. Review the routes after moving a keep-out.
+
+Offsets exclude the extra pipe clearance. Irregular shapes and rooms use their outer bounds for measurements. The actual shape must fit inside the selected room, or inside the combined floor outline when using **Entire floor**. Selecting another room that doesn't contain the keep-out previews a move there with the same offsets. The saved position stays fixed if the reference wall moves later.
+
+## Viewing grids
 
 Use **Grid** beside the spacing menu in the editor or beside zoom in **Installation drawings**, **Installation mode** and the drawing preview in **Print & materials**. On phones look for the four-square icon. The editor and the viewers remember separate visibility settings in this browser. Grid lines follow the editor spacing and thin out when zoomed out. Hiding them leaves **Snap** unchanged. Printed sheets and exported files stay grid-free.
 
