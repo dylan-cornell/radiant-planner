@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Point } from './model.ts'
-import { connectPort, portHit } from './ports.ts'
+import { numberedPort, portHit } from './ports.ts'
 import type { Manifold } from './piping.ts'
 import type { RunPath } from './manual.ts'
 
@@ -21,7 +21,12 @@ export function useEditView(
   preview: (run: RunPath, hit: Hit, delta: Point) => void,
   restore: (run: RunPath) => void,
   record: (run: RunPath) => void,
-  bank?: { m: Manifold; port: number; part: number },
+  bank?: {
+    m: Manifold
+    port: number
+    part: number
+    assign: (port: number, run: RunPath, trim: number) => void
+  },
 ) {
   const svg = useRef<SVGSVGElement>(null)
   const [size, resize] = useState({ w: 640, h: 480 })
@@ -103,7 +108,12 @@ export function useEditView(
     }
     const touch = e.pointerType === 'touch'
     const point = world(start, view)
-    const anchor = bank && !pan && !run.toPort ? portHit(bank.m, bank.port, point, s, touch) : undefined
+    let anchor: Hit['anchor']
+    if (bank && !pan) {
+      const hit = portHit(bank.m, bank.port, point, s, touch)
+      if (hit === 'port' || numberedPort(bank.m, point, s, touch)) anchor = 'port'
+      if (hit === 'center' && !run.toPort) anchor = 'center'
+    }
     const hit: Hit = pan || anchor ? { index: -1, anchor } : pick(point, (touch ? 23 : 15) / s)
     drag.current = { id: e.pointerId, start, hit, view, run }
   }
@@ -123,7 +133,7 @@ export function useEditView(
     const dx = (p.x - d.start.x) / d.view.s,
       dy = (p.y - d.start.y) / d.view.s
     if (d.hit.anchor) {
-      if (d.hit.anchor === 'center') setTip(world(p, d.view))
+      setTip(world(p, d.view))
       return
     }
     if (d.hit.index < 0) setCamera({ ...d.view, x: d.view.x - dx, y: d.view.y - dy })
@@ -153,11 +163,14 @@ export function useEditView(
       // so its last leg inserts a bend one index beyond its last handle.
       const nearest = part === 2 ? d.run.leads[1].length - (insert ? 1 : 2) : 1
       const feedDrag = part && moved && index === nearest && !(insert && d.run.toPort)
-      if ((anchor || feedDrag) && portHit(m, port, world(end, d.view), d.view.s, touch) === 'port') {
-        const trim = feedDrag && !insert ? part : 0
-        restore(connectPort(d.run, m, port, true, trim))
-        record(d.run)
-        return
+      if (anchor || feedDrag) {
+        const point = world(end, d.view)
+        const hit = portHit(m, port, point, d.view.s, touch)
+        const destination = hit === 'port' ? port : numberedPort(m, point, d.view.s, touch)
+        if (destination && !(hit === 'center' && m.ports % 2 === 0)) {
+          bank.assign(destination, d.run, feedDrag && !insert ? part : 0)
+          return
+        }
       }
     }
     if (d.hit.index >= 0 && JSON.stringify(run) !== JSON.stringify(d.run)) record(d.run)

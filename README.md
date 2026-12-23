@@ -4,7 +4,15 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.4 · Connect feeds directly on the manifold drawing**
+**v1.3.5 · Reassign ports and match loop numbers to ports**
+
+## Reordering loops
+
+1. In **Routes**, choose **Edit** beside a loop, including a locked one. Under **Loop port**, choose a free port to move both leads or an occupied port to swap both loops on the same manifold. Ports reserved by groups without editable routes are unavailable.
+2. You can also tap the port badge to zoom in, then tap a numbered port or drag the connection to it. The floor paths stay in place. **Undo edit** reverses the whole swap.
+3. Check the supply and return paths. If a crossing blocks saving, use the loop selector to adjust either loop’s feed bends, or undo the swap. Choose **Keep & lock group** (or **groups** for a swap between groups), then **Show on plan**. **Lock edits** keeps only the edited and previously locked loops fixed where possible. Unlocking a group discards its manual edits and restores automatic routing and any earlier port pins.
+
+Loop numbers follow the assigned ports. On plans with multiple manifolds, **M2-3** means loop 3 on manifold 2. Unassigned loops use a **U** prefix. The plan, installation sheets, schedules and exports use the same numbering.
 
 ## Routing to a port
 

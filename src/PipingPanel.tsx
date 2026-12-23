@@ -242,9 +242,9 @@ function GroupCard({ row, props }: { row: CircuitPlan; props: PanelProps }) {
                 const pin = a.pins?.[i] ?? 0
                 return (
                   <label className="portRow" key={i}>
-                    Loop {i + 1}
+                    Loop {port || 'U' + (i + 1)}
                     <select
-                      aria-label={'Loop ' + (i + 1) + ' port'}
+                      aria-label={'Loop ' + (port || 'U' + (i + 1)) + ' port'}
                       value={pin}
                       onChange={(e) => {
                         const pins = [...(a.pins ?? [])]
@@ -788,7 +788,7 @@ export function PipingPanel(props: PanelProps) {
               {bank.map((p, i) => (
                 <button
                   key={i}
-                  title={p ? p.group.name + ' · Loop ' + (p.loop + 1) : 'Available port ' + (i + 1)}
+                  title={p ? p.group.name + ' · Loop ' + (i + 1) : 'Available port ' + (i + 1)}
                   disabled={!p}
                   onClick={() => p && pick(p.group.id)}
                   style={p ? { background: color(p.group), color: 'white' } : {}}

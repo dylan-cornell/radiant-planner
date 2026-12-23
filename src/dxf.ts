@@ -1,3 +1,4 @@
+import { loopLabel } from './ports.ts'
 import { vertices, clearancePaths } from './geometry.ts'
 import type { Plan, Point, Units } from './model.ts'
 import type { Route, Loop } from './routes.ts'
@@ -26,7 +27,8 @@ export function drawing(plan: Plan, routes: Route[] | undefined, units: Units) {
   const id = () => (handle++).toString(16).toUpperCase()
   let n = 0
   for (const route of routes ?? [])
-    for (const _ of route.loops) layers.set('LOOP_' + ++n, [3, 5, 6, 2, 4, 30][(n - 1) % 6])
+    for (const loop of route.loops)
+      layers.set('LOOP_' + loopLabel(route.row, loop.port, ++n), [3, 5, 6, 2, 4, 30][(n - 1) % 6])
   add(
     0,
     'SECTION',
@@ -133,7 +135,7 @@ export function drawing(plan: Plan, routes: Route[] | undefined, units: Units) {
       line('SUPPLY', pair.supply)
       line('RETURN', pair.back)
     }
-  function floor(l: Loop, index: number) {
+  function floor(l: Loop, index: string) {
     // Consecutive quarter turns share a tangent point on a hairpin.
     const path: Point[] = [l.start]
     const arcs = new Map<Point, number>()
@@ -154,7 +156,8 @@ export function drawing(plan: Plan, routes: Route[] | undefined, units: Units) {
     }
   }
   n = 0
-  for (const route of routes ?? []) for (const loop of route.loops) floor(loop, ++n)
+  for (const route of routes ?? [])
+    for (const loop of route.loops) floor(loop, loopLabel(route.row, loop.port, ++n))
   add(0, 'ENDSEC', 0, 'EOF')
   return parts.join('\r\n') + '\r\n'
 }

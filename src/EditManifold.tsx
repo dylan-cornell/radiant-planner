@@ -8,6 +8,8 @@ export function EditManifold({
   scale,
   connected,
   interactive,
+  bank,
+  hover,
   connect,
   approach,
 }: {
@@ -17,7 +19,9 @@ export function EditManifold({
   scale: number
   connected: boolean
   interactive: boolean
-  connect: () => void
+  bank: ReadonlyMap<number, { reserved: boolean }>
+  hover?: number
+  connect: (port: number) => void
   approach: { x: number; y: number }
 }) {
   const pitch = (m.portPitch ?? defaultPitch) * scale
@@ -53,13 +57,48 @@ export function EditManifold({
           <g
             key={n}
             data-port={n}
+            data-state={
+              n === port
+                ? 'selected'
+                : bank.get(n)?.reserved
+                  ? 'reserved'
+                  : bank.has(n)
+                    ? 'swap'
+                    : 'free'
+            }
             transform={`translate(${along(n)} 0)${m.vertical ? ' rotate(-90)' : ''}`}
           >
             {n !== port &&
               (wide ? (
-                <text textAnchor="middle" y="4" fill="white" fontSize="11">
-                  {n}
-                </text>
+                <g
+                  pointerEvents={interactive ? 'all' : 'none'}
+                  cursor={bank.get(n)?.reserved ? 'not-allowed' : 'pointer'}
+                >
+                  <title>
+                    {bank.get(n)?.reserved
+                      ? 'Reserved'
+                      : bank.has(n)
+                        ? 'Swap with loop ' + n
+                        : 'Move to port ' + n}
+                  </title>
+                  <circle
+                    r="9"
+                    stroke={bank.has(n) ? 'none' : '#72e6ce'}
+                    strokeDasharray="3 2"
+                    fill={
+                      hover === n
+                        ? '#b74b15'
+                        : bank.get(n)?.reserved
+                          ? '#5c6672'
+                          : bank.has(n)
+                            ? '#36546c'
+                            : '#133747'
+                    }
+                  />
+                  <text textAnchor="middle" y="4" fill="white" fontSize="11">
+                    {n}
+                  </text>
+                </g>
               ) : (
                 <circle r={Math.min(2, pitch * 0.36)} fill="white" />
               ))}
@@ -71,18 +110,20 @@ export function EditManifold({
         textAnchor="middle"
         fontWeight="700"
         fontSize="12"
-        role={interactive ? 'button' : undefined}
+        role={interactive && !connected ? 'button' : undefined}
         aria-label={interactive ? 'Connect both leads to port ' + port : undefined}
-        tabIndex={interactive ? 0 : undefined}
+        tabIndex={interactive && !connected ? 0 : undefined}
         onKeyDown={(e) => {
           if (interactive && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault()
-            connect()
+            connect(port)
           }
         }}
       >
         <title>
-          {connected ? 'Connected to port ' + port : 'Tap to connect both leads to port ' + port}
+          {connected
+            ? 'Drag from port ' + port + ' to another port'
+            : 'Tap to connect both leads to port ' + port}
         </title>
         {!wide && (
           <>
@@ -106,7 +147,7 @@ export function EditManifold({
         <circle
           data-target={port}
           pointerEvents={interactive ? 'all' : 'none'}
-          cursor="pointer"
+          cursor="grab"
           r={radius}
           stroke={connected ? '#087d70' : '#c24a10'}
           strokeWidth="2.5"

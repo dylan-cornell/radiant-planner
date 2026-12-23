@@ -1,4 +1,4 @@
-import { portPoint } from './ports.ts'
+import { loopLabel, portPoint } from './ports.ts'
 import { crowded, crowdMessage, inCorridor } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
@@ -238,10 +238,14 @@ export function review(plan: Plan, routes: Route[], route: Route, lock: RouteLoc
   }
   if (loops.some((l) => l.leads.some((path, j) => crossesFloor(path, j ? l.end : l.start, others))))
     return { error: 'A feed crosses another group’s floor run.', loops }
+  const label = (i: number) => {
+    const before = routes.slice(0, routes.indexOf(route)).reduce((n, r) => n + r.loops.length, 0)
+    return 'Loop ' + loopLabel(row, lock.ports[i], before + i + 1)
+  }
   const over = loops.findIndex((l) => l.over)
-  if (over !== -1) return { error: 'Run ' + (over + 1) + ' exceeds the loop length limit.', loops }
+  if (over !== -1) return { error: label(over) + ' exceeds the loop length limit.', loops }
   const tight = loops.findIndex((l) => l.tight)
   if (tight !== -1)
-    return { error: 'Run ' + (tight + 1) + ' has a floor bend below the minimum radius.', loops }
+    return { error: label(tight) + ' has a floor bend below the minimum radius.', loops }
   return { error: '', loops }
 }

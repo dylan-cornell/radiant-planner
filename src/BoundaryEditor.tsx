@@ -1,3 +1,4 @@
+import { loopLabel } from './ports.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GripHorizontal, Minus, Plus, RotateCcw } from 'lucide-react'
 import { draftDivision, moveSeam, seams } from './divisions.ts'
@@ -96,8 +97,8 @@ export function BoundaryEditor({ plan, routes, route, initial, start, units, can
   const longest = Math.max(...loops.map((l) => l.total))
   const show = (n: number) => pipeLength(n, units)
   const sideColor = (j: number) => (split ? ink[bands[j].side < 0 ? 0 : 1] : ink[j - i])
-  const title = (n: number) =>
-    n < 0 ? 'Feed corridor' : 'Loops ' + (n + start + 1) + ' & ' + (n + start + 2)
+  const label = (i: number) => loopLabel(row, row.ports[i], start + i + 1)
+  const title = (n: number) => (n < 0 ? 'Feed corridor' : 'Loops ' + label(n) + ' & ' + label(n + 1))
   function adjust(
     label: string,
     v: number,
@@ -279,7 +280,7 @@ export function BoundaryEditor({ plan, routes, route, initial, start, units, can
         ) : (
           [i, i + 1].map((j) => (
             <span key={j} style={{ color: loops[j]?.over ? '#bc2939' : sideColor(j) }}>
-              Loop {start + j + 1} <b>{loops[j] ? show(loops[j].total) : '—'}</b>
+              Loop {label(j)} <b>{loops[j] ? show(loops[j].total) : '—'}</b>
             </span>
           ))
         )}
@@ -307,7 +308,7 @@ export function BoundaryEditor({ plan, routes, route, initial, start, units, can
       )}
       {draft.error ? (
         <p className="issue" role="alert">
-          {draft.error.replace(/^Run (\d+)/, (_, num) => 'Loop ' + (Number(num) + start))}
+          {draft.error}
         </p>
       ) : (
         <p>

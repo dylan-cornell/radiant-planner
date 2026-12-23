@@ -336,7 +336,7 @@ function StockPanel(props: Tools & { jump: (n: number) => void }) {
         {job.report.oversized && (
           <div className="fieldAlert">
             Longer coils required for loops{' '}
-            {job.report.materials.flatMap((m) => m.oversize.map((c) => c.number)).join(', ')}.
+            {job.report.materials.flatMap((m) => m.oversize.map((c) => c.label)).join(', ')}.
           </div>
         )}
       </section>
@@ -360,7 +360,7 @@ function StockPanel(props: Tools & { jump: (n: number) => void }) {
           <div className="coilLinks">
             {c.assigned.map((r) => (
               <button key={r.key} onClick={() => jump(r.number)}>
-                {r.installed && <Check size={14} />}Loop {r.number} ·{' '}
+                {r.installed && <Check size={14} />}Loop {r.port || r.label} ·{' '}
                 {qty(r.installed?.used ?? r.allocation!, units)}
               </button>
             ))}
@@ -556,7 +556,7 @@ function FieldLog({ job, units, plan }: { job: Job; units: Units; plan: Plan }) 
         <tbody>
           {job.runs.map((r) => (
             <tr key={r.number}>
-              <td>{r.number}</td>
+              <td>{r.port || r.label}</td>
               <td>{r.group.name}</td>
               <td>{port(r)}</td>
               <td>{r.pex.size}</td>
@@ -741,7 +741,7 @@ export function Install({
                   >
                     {job.runs.map((r) => (
                       <option key={r.number} value={r.number}>
-                        {r.installed ? '✓ ' : r.blocked ? '! ' : ''}Loop {r.number} · {port(r)}
+                        {r.installed ? '✓ ' : r.blocked ? '! ' : ''}Loop {r.port || r.label} · {port(r)}
                       </option>
                     ))}
                   </select>

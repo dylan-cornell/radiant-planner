@@ -1,3 +1,4 @@
+import { loopLabel } from './ports.ts'
 import { color, loopInk } from './geometry.ts'
 import type { Route } from './routes.ts'
 import type { Point } from './model.ts'
@@ -58,6 +59,8 @@ export function RouteLayer({
               })()}
             {loops.map((l, i) => {
               const n = ++index
+              const label = loopLabel(row, l.port, n)
+              const width = Math.max(18, label.length * 6 + 7)
               const ink = sheet
                 ? loopInk(n)
                 : l.over || l.tight
@@ -92,11 +95,11 @@ export function RouteLayer({
                 }
               }
               return (
-                <g key={i} data-loop={n}>
+                <g key={i} data-loop={n} data-loop-label={label}>
                   {!leadsOnly && (
                     <>
                       <title>
-                        {group.name} · Loop {sheet ? n : i + 1}
+                        {group.name} · Loop {label}
                         {l.over ? ' · Over limit' : ''}
                         {l.tight ? ' · Bend radius too small' : ''}
                       </title>
@@ -121,15 +124,18 @@ export function RouteLayer({
                       ))}
                       {numbered && (sheet || pitch > 4) && (
                         <g transform={`translate(${x} ${y}) scale(${sheet ? 1.45 : 1})`}>
-                          <circle r="9" fill={ink} stroke="white" strokeWidth="1.6" />
-                          <text
-                            textAnchor="middle"
-                            y="3.5"
-                            fontWeight="650"
-                            fontSize={n > 99 ? 8 : 10}
-                            fill="white"
-                          >
-                            {n}
+                          <rect
+                            x={-width / 2}
+                            y="-9"
+                            width={width}
+                            height="18"
+                            rx="9"
+                            fill={ink}
+                            stroke="white"
+                            strokeWidth="1.6"
+                          />
+                          <text textAnchor="middle" y="3.5" fontWeight="650" fontSize="10" fill="white">
+                            {label}
                           </text>
                         </g>
                       )}

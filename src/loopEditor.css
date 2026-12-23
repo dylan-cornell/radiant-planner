@@ -397,3 +397,22 @@ dialog.generateDialog:has(.loopEditor) {
     width: 36px;
   }
 }
+.portSelect {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+  font-weight: 600;
+  margin: 6px 0 8px;
+}
+.portSelect select {
+  min-width: 0;
+  flex: 1;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: white;
+  color: #12594f;
+  text-overflow: ellipsis;
+}

@@ -1,3 +1,4 @@
+import { loopLabel } from './ports.ts'
 import { BoundaryEditor } from './BoundaryEditor.tsx'
 import { divisionsOf, seams } from './divisions.ts'
 import { Columns2 } from 'lucide-react'
@@ -104,12 +105,11 @@ export function RoutePreview({
         number={edit.number}
         units={units}
         cancel={() => setEdit(undefined)}
-        save={(lock, indices) =>
-          update(
-            route.row.group.id,
-            indices && indices.length < lock.runs.length ? { ...lock, fixed: indices } : lock,
-          )
-        }
+        save={(next) => {
+          setPlan(next)
+          setEdit(undefined)
+          warn('')
+        }}
       />
     )
   }
@@ -236,6 +236,7 @@ export function RoutePreview({
             loops.length > 0 && loops.every((l) => !l.blocked && (!row.manifold || l.port))
           const bands = divisionsOf(routes[group])
           const start = index
+          index += loops.length
           const fixed = g.lock?.fixed ?? (g.lock ? g.lock.runs.map((_, i) => i) : [])
           function toggle(i: number) {
             const route = routes[group]
@@ -295,10 +296,14 @@ export function RoutePreview({
                 <div key={i} className={'runRow' + (l.over || l.tight ? ' over' : '')}>
                   <b
                     style={{
-                      background: l.over ? '#bd2936' : row.colorLoops ? loopInk(index + 1) : color(g),
+                      background: l.over
+                        ? '#bd2936'
+                        : row.colorLoops
+                          ? loopInk(start + i + 1)
+                          : color(g),
                     }}
                   >
-                    {++index}
+                    {l.port || 'U' + (start + i + 1)}
                   </b>
                   <span>
                     {bank < 0
@@ -320,7 +325,10 @@ export function RoutePreview({
                       className="fixRun"
                       disabled={!editable}
                       aria-pressed={fixed.includes(i)}
-                      aria-label={(fixed.includes(i) ? 'Unlock loop ' : 'Lock loop ') + (start + i + 1)}
+                      aria-label={
+                        (fixed.includes(i) ? 'Unlock loop ' : 'Lock loop ') +
+                        loopLabel(row, l.port, start + i + 1)
+                      }
                       title={fixed.includes(i) ? 'Unlock this loop' : 'Lock this loop'}
                       onClick={() => toggle(i)}
                     >
@@ -329,7 +337,7 @@ export function RoutePreview({
                   )}
                   <button
                     className="editRun"
-                    aria-label={'Edit loop ' + (start + i + 1)}
+                    aria-label={'Edit loop ' + loopLabel(row, l.port, start + i + 1)}
                     disabled={!editable}
                     onClick={() => {
                       warn('')

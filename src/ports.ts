@@ -1,4 +1,4 @@
-import type { Manifold } from './piping.ts'
+import type { CircuitPlan, Manifold } from './piping.ts'
 import type { Point } from './model.ts'
 import type { RunPath } from './manual.ts'
 
@@ -53,4 +53,22 @@ export function connectPort(
       [...back.slice(0, trimReturn ? -2 : -1), p],
     ],
   }
+}
+
+// Only reassign by position when the port numbers are individually legible.
+// Compact markers retain the existing single highlighted target.
+export function numberedPort(m: Manifold, point: Point, scale: number, touch: boolean) {
+  const pitch = m.portPitch ?? defaultPitch
+  if (pitch * scale < 22) return
+  const axis = m.vertical ? 'y' : 'x'
+  const n = Math.round((point[axis] - m[axis]) / pitch + (m.ports + 1) / 2)
+  if (n < 1 || n > m.ports) return
+  const target = portPoint(m, n)
+  if (Math.hypot(point.x - target.x, point.y - target.y) * scale <= (touch ? 20 : 14)) return n
+}
+
+// Internal run ordinals still key inventory, colors, and calculated flows.
+// Only the visible identity follows the assigned port.
+export function loopLabel(row: CircuitPlan, port: number | undefined, ordinal: number) {
+  return port ? (row.bankRef ? row.bankRef + '-' : '') + port : 'U' + ordinal
 }

@@ -199,7 +199,7 @@ export function heatingCSV(plan: Plan, h: HeatSettings, d: Heating, units: Units
       'Balance head ' + length.unit,
     ],
     ...d.loops.map((l) => [
-      l.number,
+      l.port || l.label,
       l.group,
       l.ref,
       l.port,

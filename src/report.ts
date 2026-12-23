@@ -1,3 +1,4 @@
+import { loopLabel } from './ports.ts'
 import { pathLength } from './connections.ts'
 import { coverage } from './geometry.ts'
 import { allShapes, area } from './model.ts'
@@ -13,6 +14,7 @@ export const smallUnit = (units: Units) => (units === 'ft' ? 'in' : 'mm')
 const rounded = (inches: number, units: Units) => +unitLength(inches, units).toFixed(2)
 
 export type Cut = {
+  label?: string
   number: number
   length: number
 }
@@ -133,6 +135,7 @@ export function takeoff(
           .join(' · ') || (issues.length ? 'Review' : 'Connected')
       return {
         number: ++number,
+        label: loopLabel(row, l.port, number),
         group,
         bank,
         port: l.port,
@@ -159,7 +162,7 @@ export function takeoff(
   for (const run of runs) {
     if (run.total === null) continue
     const item = material(run.pex.size)
-    item.cuts.push({ number: run.number, length: run.total })
+    item.cuts.push({ number: run.number, label: run.label, length: run.total })
     item.estimate += run.total
     item.floor += run.floor
     item.travel += run.supply! + run.back!
@@ -190,7 +193,7 @@ export function takeoff(
       warnings.push(
         item.size +
           ' PEX · Loops ' +
-          oversize.map((c) => c.number).join(', ') +
+          oversize.map((c) => c.label).join(', ') +
           ' need longer coils. Increase the coil length or reduce the reserve.',
       )
     return { ...item, reels, oversize, required }
@@ -256,7 +259,7 @@ export function scheduleCSV(report: Takeoff) {
       'Coil',
     ],
     ...report.runs.map((r) => [
-      r.number,
+      r.port || r.label,
       r.group.name,
       r.bank?.ref,
       r.bank?.name,
@@ -312,7 +315,7 @@ export function materialCSV(report: Takeoff) {
         coilLength,
         units,
         reel.cuts
-          .map((c) => 'Loop ' + c.number + ' (' + rounded(c.length, units) + ' ' + units + ')')
+          .map((c) => 'Loop ' + c.label + ' (' + rounded(c.length, units) + ' ' + units + ')')
           .join(', ') +
           ' · ' +
           rounded(reel.remaining, units) +
@@ -326,7 +329,7 @@ export function materialCSV(report: Takeoff) {
         m.size,
         rounded(c.length, units),
         units,
-        'Loop ' + c.number + ' including reserve',
+        'Loop ' + c.label + ' including reserve',
       ])
   }
   for (const m of manifolds)

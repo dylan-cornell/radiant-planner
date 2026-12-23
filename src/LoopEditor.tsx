@@ -22,17 +22,26 @@ import {
 } from 'lucide-react'
 import { useEditView } from './useEditView.ts'
 import { EditManifold } from './EditManifold.tsx'
-import { connectPort, defaultPitch, portPoint } from './ports.ts'
+import { connectPort, defaultPitch, portPoint, numberedPort } from './ports.ts'
 import './loopEditor.css'
 
 import type { Plan, Point, Units } from './model.ts'
 import { vertices, clearancePaths } from './geometry.ts'
 import { pipeLength } from './piping.ts'
 import type { Route } from './routes.ts'
-import { editPath, jog, slide, snapshot, review } from './manual.ts'
-import type { RouteLock, RunPath } from './manual.ts'
+import {
+  assignPort,
+  reviewDraft,
+  saveDraft,
+  setPath,
+  slots,
+  startDraft,
+  type Draft,
+} from './portDraft.ts'
+import { editPath, jog, slide } from './manual.ts'
+import type { RunPath } from './manual.ts'
 
-type Edit = { index: number; run: RunPath; part: number; selection: number }
+type Edit = { index: number; route: Route; draft: Draft; part: number; selection: number }
 const coord = (p: Point) => p.x + ',' + p.y
 const poly = (ps: Point[]) => ps.map(coord).join(' ')
 const distance = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
@@ -41,7 +50,7 @@ const pathOf = (r: RunPath, part: number) => (part ? r.leads[part - 1] : r.point
 
 export function LoopEditor({
   plan,
-  route,
+  route: initialRoute,
   routes,
   index: initialIndex,
   number,
@@ -55,29 +64,33 @@ export function LoopEditor({
   index: number
   number: number
   units: Units
-  save: (lock: RouteLock, indices?: number[]) => void
+  save: (plan: Plan) => void
   cancel: () => void
 }) {
+  const [route, setRoute] = useState(initialRoute)
   const { row } = route,
     g = row.group
-  const [base] = useState(() => snapshot(route))
+  const [original] = useState(() => startDraft(routes, initialRoute))
+  const base = original.get(route)!
   const [index, switchLoop] = useState(initialIndex)
-  const [lock, setLock] = useState(base)
+  const [draft, setDraft] = useState(original)
+  const lock = draft.get(route)!
+  const bank = slots(routes, draft, route)
   const run = lock.runs[index]
   function setRun(next: RunPath, at = index) {
-    setLock({ ...lock, runs: lock.runs.map((item, i) => (i === at ? next : item)) })
+    setDraft(setPath(draft, route, at, next))
   }
-  function go(i: number, tab: number, active: number) {
-    if (i !== index || (tab !== part && (!map.atPort || !tab))) map.reset()
+  function go(i: number, tab: number, active: number, next = route) {
+    setRoute(next)
+    if (next !== route || i !== index || (tab !== part && (!map.atPort || !tab))) map.reset()
     switchLoop(i)
     choose(tab)
     select(active)
   }
   function restore(edit: Edit) {
-    go(edit.index, edit.part, edit.selection)
-    setRun(edit.run, edit.index)
-    // The active loop may have changed since this edit was made.
-    return { ...edit, run: lock.runs[edit.index] }
+    go(edit.index, edit.part, edit.selection, edit.route)
+    setDraft(edit.draft)
+    return { ...edit, draft }
   }
   const [past, undo] = useState<Edit[]>([]),
     [future, redo] = useState<Edit[]>([])
@@ -95,7 +108,11 @@ export function LoopEditor({
     const dialog = container.current?.closest('dialog')
     if (dialog) dialog.scrollTop = 0
   }, [])
-  const { loops, error } = useMemo(() => review(plan, routes, route, lock), [plan, routes, route, lock])
+  const { loops, error, preview, touched } = useMemo(
+    () => reviewDraft(plan, routes, original, draft, route),
+    [plan, routes, original, draft, route],
+  )
+  const saveEdits = (partial: boolean) => save(saveDraft(plan, original, draft, route, index, partial))
   const edited = loops[index]
   const path = pathOf(run, part)
   const first = part ? 1 : 0,
@@ -139,12 +156,12 @@ export function LoopEditor({
     },
     setRun,
     record,
-    m ? { m, port, part } : undefined,
+    m ? { m, port, part, assign } : undefined,
   )
   const r = 8 / map.s
-  const current = { index, run, part, selection }
+  const current = { index, route, part, selection }
   function record(prev: RunPath) {
-    undo([...past.slice(-49), { ...current, run: prev }])
+    undo([...past.slice(-49), { ...current, draft: setPath(draft, route, index, prev) }])
     redo([])
   }
   function change(next: Point[], nextIndex = active) {
@@ -210,6 +227,12 @@ export function LoopEditor({
     }
     return { index: nearest }
   }
+  function assign(n: number, source = run, trim = 0) {
+    const before = setPath(draft, route, index, source)
+    const next = assignPort(routes, before, route, index, n, trim)
+    if (next !== before) record(source)
+    setDraft(next)
+  }
   function togglePort() {
     if (!m) return
     record(run)
@@ -225,14 +248,28 @@ export function LoopEditor({
         <div className="editTitle">
           <select
             aria-label="Loop to edit"
-            value={index}
-            onChange={(e) => go(+e.currentTarget.value, 0, 0)}
+            value={m ? port : index}
+            onChange={(e) => {
+              const n = +e.currentTarget.value
+              const slot = m && bank.get(n)
+              if (slot) go(slot.index, 0, 0, slot.route)
+              else if (!m) go(n, 0, 0)
+            }}
           >
-            {lock.runs.map((_, i) => (
-              <option key={i} value={i}>
-                Loop {number - initialIndex + i} · {g.name}
-              </option>
-            ))}
+            {m
+              ? Array.from(bank.entries())
+                  .filter(([, s]) => !s.reserved)
+                  .sort(([a], [b]) => a - b)
+                  .map(([n, s]) => (
+                    <option key={n} value={n}>
+                      Loop {n} · {s.route.row.group.name}
+                    </option>
+                  ))
+              : lock.runs.map((_, i) => (
+                  <option key={i} value={i}>
+                    Loop U{number - initialIndex + i} · {g.name}
+                  </option>
+                ))}
           </select>
           {target && m ? (
             <button
@@ -287,9 +324,9 @@ export function LoopEditor({
             <BoilerLayer mains={mains} c={{ x: 0, y: 0, s: 14 / r }} compact />
           </g>
           <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={r * 0.31}>
-            {routes
+            {preview
               .flatMap((r) =>
-                r === route ? (edited ? loops : r.loops).filter((_, i) => i !== index) : r.loops,
+                r.row === row ? (edited ? loops : r.loops).filter((_, i) => i !== index) : r.loops,
               )
               .map((l, i) => (
                 <g key={i} stroke="#bac7d1">
@@ -327,8 +364,8 @@ export function LoopEditor({
           {map.tip && m && (
             <g pointerEvents="none" stroke="#087d70" strokeWidth={r * 0.35}>
               <line
-                x1={m.x}
-                y1={m.y}
+                x1={run.toPort ? target!.x : m.x}
+                y1={run.toPort ? target!.y : m.y}
                 x2={map.tip.x}
                 y2={map.tip.y}
                 strokeDasharray={r + ' ' + r * 0.65}
@@ -343,8 +380,10 @@ export function LoopEditor({
               port={port}
               refName={refName}
               connected={!!run.toPort}
-              interactive={!map.pan && !run.toPort}
-              connect={togglePort}
+              interactive={!map.pan}
+              bank={bank}
+              hover={map.tip && numberedPort(m, map.tip, map.s, true)}
+              connect={assign}
               approach={part === 2 ? run.leads[1].at(-2)! : run.leads[0][1]}
             />
           )}
@@ -407,8 +446,33 @@ export function LoopEditor({
               </button>
             </div>
           )}
+          {m && (
+            <label className="portSelect">
+              Loop port
+              <select
+                aria-label="Assign loop port"
+                value={port}
+                onChange={(e) => assign(+e.currentTarget.value)}
+              >
+                {Array.from({ length: m.ports }, (_, i) => i + 1).map((n) => {
+                  const slot = bank.get(n)
+                  return (
+                    <option key={n} value={n} disabled={slot?.reserved}>
+                      {n === port
+                        ? 'Port ' + n + ' · Current'
+                        : slot?.reserved
+                          ? 'Port ' + n + ' · Reserved'
+                          : slot
+                            ? 'Swap with ' + n + ' · ' + slot.route.row.group.name
+                            : 'Move to ' + n + ' · Free'}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+          )}
           <p>
-            {m && !run.toPort && 'Tap the highlighted port or drag the center dot to it. '}
+            {m && 'Tap a numbered port or drag a connection to it. Occupied ports swap both loops. '}
             {part
               ? 'Drag a point or pull on a feed line to add a bend. Both leads share the selected endpoint.'
               : 'Drag any straight pass to slide it. Add a jog to reroute part of a pass.'}{' '}
@@ -534,19 +598,13 @@ export function LoopEditor({
         <div className="groupActions">
           <button onClick={cancel}>Back</button>
           {lock.runs.length > 1 && (!g.lock || g.lock.fixed) && (
-            <button
-              disabled={!!error}
-              onClick={() => {
-                const changes = lock.runs.flatMap((run, i) => (run !== base.runs[i] ? [i] : []))
-                save(lock, [...new Set([...(g.lock?.fixed ?? []), index, ...changes])])
-              }}
-            >
+            <button disabled={!!error} onClick={() => saveEdits(true)}>
               Lock edits
             </button>
           )}
-          <button className="primary" disabled={!!error} onClick={() => save(lock)}>
+          <button className="primary" disabled={!!error} onClick={() => saveEdits(false)}>
             <Lock size={16} />
-            Keep &amp; lock group
+            Keep &amp; lock {touched.length > 1 ? 'groups' : 'group'}
           </button>
         </div>
       </div>

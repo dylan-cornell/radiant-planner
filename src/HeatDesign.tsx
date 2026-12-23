@@ -375,7 +375,7 @@ export function HeatDesign({ plan, routes, units, close, download, save }: Props
                 </h3>
                 <p>
                   Choose a circulator whose curve covers this point with all circuits open. Loop{' '}
-                  {critical.number} on {critical.ref} has the highest loss.
+                  {critical.port || critical.label} on {critical.ref} has the highest loss.
                 </p>
                 <Facts
                   items={[
@@ -435,7 +435,7 @@ export function HeatDesign({ plan, routes, units, close, download, save }: Props
                               {[
                                 l.port ?? '—',
                                 <>
-                                  {l.number} · {l.group}
+                                  {l.port || l.label} · {l.group}
                                   <small>
                                     {l.size} · {length.show(l.metres)}
                                   </small>

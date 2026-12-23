@@ -74,7 +74,7 @@ function LoopTable({ data }: { data: Takeoff }) {
             <tr key={r.number}>
               <td>
                 <span className="runBadge" style={{ background: loopInk(r.number) }}>
-                  {r.number}
+                  {r.port || r.label}
                 </span>
               </td>
               <td>
@@ -266,7 +266,7 @@ function Materials({ data, routed }: { data: Takeoff; routed: boolean }) {
               Longer coils required for loops{' '}
               {materials
                 .flatMap((m) => m.oversize)
-                .map((c) => c.number + ' (' + stock(c.length) + ')')
+                .map((c) => c.label + ' (' + stock(c.length) + ')')
                 .join(', ')}
               . These loops are missing from the coil table.
             </p>
@@ -282,7 +282,7 @@ function Materials({ data, routed }: { data: Takeoff; routed: boolean }) {
                   stock(c.remaining),
                   c.cuts.map((cut) => (
                     <span className="coilCut" key={cut.number}>
-                      <strong>#{cut.number}</strong> {quantity(cut.length)}
+                      <strong>#{cut.label}</strong> {quantity(cut.length)}
                     </span>
                   )),
                 ]),

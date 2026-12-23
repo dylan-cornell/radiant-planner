@@ -103,6 +103,7 @@ export function estimate(net: number, pex: Pex, distance: number) {
 }
 type Port = { group: Room; loop: number }
 export type CircuitPlan = ReturnType<typeof estimate> & {
+  bankRef?: string
   group: Room
   divisions?: import('./corridor.ts').Band[]
   colorLoops?: boolean
@@ -403,6 +404,8 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
     fill(row)
   }
   for (const row of groups) {
+    if (ms.length > 1 && row.manifold)
+      row.bankRef = 'M' + (ms.findIndex((m) => m.id === row.manifold?.id) + 1)
     if (row.contactError || row.group.lock) continue
     if (!row.floor)
       row.warning = row.walls?.length

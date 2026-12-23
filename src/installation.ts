@@ -227,7 +227,7 @@ export function recordRun(job: Job, r: Run, coil: string, used: number, day: str
     throw Error('Check the route, coil and tubing used.')
   const record = {
     key: r.key,
-    number: r.number,
+    number: r.port,
     bank: r.bank.ref + ' · ' + r.bank.name,
     port: r.port,
     group: r.group.name,
@@ -303,7 +303,7 @@ export function fieldCSV(job: Job, units: Units) {
         d.size,
         d.coil,
         +unitLength(d.used, units).toFixed(3),
-        current?.number,
+        current?.port,
         current ? 'Installed' : 'Previous layout',
       ]
     }),

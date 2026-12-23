@@ -75,7 +75,7 @@ export function drawingSet(plan: Plan, schedule: Schedule, routes: Route[] | und
   if (!runs.length)
     warnings.add('No floor runs shown. Generate routes and choose Show on plan before installation.')
   for (const run of runs) {
-    if (run.blocked) warnings.add('Loop ' + run.number + ' · ' + run.group.name + ' · ' + run.status)
+    if (run.blocked) warnings.add('Loop ' + run.label + ' · ' + run.group.name + ' · ' + run.status)
   }
   const design = plan.heat && runs.length ? heating(plan, routes, plan.heat, units) : undefined
   if (design) {
@@ -131,13 +131,13 @@ export function drawingSet(plan: Plan, schedule: Schedule, routes: Route[] | und
     const pages = chunks(passes(run.loop, job.walls), 30)
     if (!pages.length) {
       pages.push([])
-      warnings.add('Loop ' + run.number + ' · No straight passes to dimension.')
+      warnings.add('Loop ' + run.label + ' · No straight passes to dimension.')
     }
     for (const [i, lines] of pages.entries()) {
       sheets.push({
         kind: 'Loops',
-        id: 'L' + run.number + (pages.length > 1 ? '.' + (i + 1) : ''),
-        title: 'Loop ' + run.number + ' · ' + run.group.name,
+        id: 'L' + run.label + (pages.length > 1 ? '.' + (i + 1) : ''),
+        title: 'Loop ' + run.label + ' · ' + run.group.name,
         run,
         lines,
       })

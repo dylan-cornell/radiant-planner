@@ -99,7 +99,7 @@ export function FieldDrawing({
       className="fieldDrawing"
       viewBox={'0 0 ' + width + ' ' + height}
       role="img"
-      aria-label={'Loop ' + run.number + ' flow and wall offsets'}
+      aria-label={'Loop ' + run.label + ' flow and wall offsets'}
     >
       <defs>
         <pattern id={id} patternUnits="userSpaceOnUse" width="8" height="8">
@@ -327,7 +327,7 @@ export function LoopSheets({
               <div>
                 <small>Radiant Planner · {plan.name}</small>
                 <h2>
-                  Loop {run.number} · {run.group.name}
+                  Loop {run.label} · {run.group.name}
                 </h2>
               </div>
               <div className="sheetLabel">

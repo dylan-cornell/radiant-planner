@@ -1,3 +1,4 @@
+import { loopLabel } from './ports.ts'
 import { boilerLines } from './boiler.ts'
 import { catalogue, inch, type HeatSettings } from './heatSettings.ts'
 import { measureFloor } from './heatFloor.ts'
@@ -205,11 +206,13 @@ export function heating(
         bore = tube(h, size).id
       const loss = friction(flow, l.total * inch, bore, mean, h.fittings)
       const id = ++number
-      if (!load) notes.push('Loop ' + id + ' has no assigned demand. Check its room and coverage.')
+      const label = loopLabel(r.row, l.port, id)
+      if (!load) notes.push('Loop ' + label + ' has no assigned demand. Check its room and coverage.')
       if (loss.velocity > 1.2)
-        notes.push('Loop ' + id + ' exceeds 1.2 m/s. Check velocity and pipe size.')
+        notes.push('Loop ' + label + ' exceeds 1.2 m/s. Check velocity and pipe size.')
       return {
         number: id,
+        label,
         group: r.row.group.name,
         bank: m?.id,
         port: l.port,

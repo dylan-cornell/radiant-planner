@@ -37,7 +37,7 @@ type PageProps = Layout & {
 function badge(r: Run) {
   return (
     <span className="dsBadge" style={{ background: loopInk(r.number) }}>
-      {r.number}
+      {r.port || r.label}
     </span>
   )
 }
@@ -150,7 +150,7 @@ function Headers({ pairs }: { pairs: PortPair[] }) {
               <>
                 <rect x="-30" y="84" width="60" height="42" rx="8" fill={ink} />
                 <text y="112" fill="white" fontSize="21" fontWeight="700">
-                  L{run.number}
+                  L{run.port || run.label}
                 </text>
                 {!good && (
                   <text y="147" fill={red} fontSize="13" fontWeight="700">
@@ -385,7 +385,7 @@ function FeedPage({
               {points.map(({ run, path, point, step, end }, i) => (
                 <tr key={i} className={i && points[i - 1].run !== run ? 'dsPortBreak' : ''}>
                   <td>{run.port}</td>
-                  <td style={{ color: loopInk(run.number) }}>L{run.number}</td>
+                  <td style={{ color: loopInk(run.number) }}>L{run.port || run.label}</td>
                   <td style={{ color: path === 'Supply' ? '#af390b' : '#175ac3' }}>{path}</td>
                   <td>
                     {step}
@@ -569,7 +569,7 @@ function Page(props: PageProps) {
           <>
             <div className="dsSub">
               <strong>
-                Loops {sheet.runs[0].number}–{sheet.runs.at(-1)!.number}
+                {sheet.runs.length} {sheet.runs.length === 1 ? 'loop' : 'loops'}
               </strong>
               <span>Project total · {len(job.report.total, units)} connected</span>
               <span>Extra includes both ends</span>

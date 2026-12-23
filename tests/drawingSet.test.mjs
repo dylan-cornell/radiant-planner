@@ -106,7 +106,7 @@ test('multi-page leads and floor passes keep each numbered item exactly once', (
   const pages = by(d, 'Loops').filter((s) => s.run.number === 1)
   assert.deepEqual(
     pages.map((s) => s.id),
-    ['L1.1', 'L1.2', 'L1.3'],
+    ['LM1-7.1', 'LM1-7.2', 'LM1-7.3'],
   )
   assert.deepEqual(
     pages.flatMap((s) => s.lines),
