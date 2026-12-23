@@ -56,6 +56,41 @@ function fitError(points: LeadPoint[], i: number, radius: number, minimum: numbe
   return ''
 }
 
+// An extra handle can run past the floor connection and then retrace the
+// same pipe. Work from the manifold toward the floor on either lead.
+export function removeBendTail(run: RunPath, lead: number): RunPath {
+  const path = run.leads[lead]
+  if (path.length < 4 || run.points.length < 2) return run
+  const ps = lead ? path.slice().reverse() : path
+  const end = lead ? run.points.length - 1 : 0
+  const tip = run.points[end],
+    next = run.points[lead ? end - 1 : 1]
+  const span = distance(tip, next)
+  if (span <= eps || distance(tip, ps.at(-1)!) > eps) return run
+  const dx = (next.x - tip.x) / span,
+    dy = (next.y - tip.y) / span
+  const along = (p: Point) => (p.x - tip.x) * dx + (p.y - tip.y) * dy
+  const aligned = (p: Point) => Math.abs((p.x - tip.x) * dy - (p.y - tip.y) * dx) <= eps
+  let i = ps.length - 2
+  while (i > 1 && !ps[i].bendRadius && aligned(ps[i]) && along(ps[i]) >= -eps) i--
+  const corner = ps[i]
+  if (i === ps.length - 2 || !corner.bendRadius || !aligned(corner) || along(corner) >= -eps) return run
+  const arc = bend(ps, i, corner.bendRadius)
+  if (!arc) return run
+  // Preserve the original join when possible. If the tangent extends onto
+  // the pass, move only the shared endpoint, never through the next turn.
+  const shift = along(arc.to)
+  if (shift >= span - eps) return run
+  const joint = shift > eps ? arc.to : tip
+  const cleaned = [...ps.slice(0, i + 1), joint]
+  if (fitError(cleaned, i, corner.bendRadius, 0)) return run
+  const points = run.points.slice()
+  points[end] = joint
+  const leads = run.leads.slice()
+  leads[lead] = lead ? cleaned.reverse() : cleaned
+  return { ...run, points, leads }
+}
+
 // Bulk rounding keeps custom bends. Reserve the space for each accepted turn
 // before considering the next one, including two bends on a shared leg.
 export function roundLeads(
@@ -64,9 +99,8 @@ export function roundLeads(
   minimum: number,
   selected?: { lead: number; index: number },
 ) {
-  let changed = 0,
-    skipped = 0,
-    error = ''
+  let changed = 0
+  const skippedPoints = new Map<LeadPoint, string>()
   const leads = run.leads.map((path, j) => {
     if (selected && selected.lead !== j) return path
     const next = path.slice()
@@ -74,8 +108,7 @@ export function roundLeads(
       if (selected ? i !== selected.index : next[i].bendRadius !== undefined) continue
       const problem = fitError(next, i, radius, minimum)
       if (problem) {
-        skipped++
-        error ||= problem
+        skippedPoints.set(next[i], problem)
         continue
       }
       next[i] = { ...next[i], bendRadius: radius }
@@ -83,7 +116,23 @@ export function roundLeads(
     }
     return next
   })
-  return { run: changed ? { ...run, leads } : run, changed, skipped, error }
+  let result = changed ? { ...run, leads } : run
+  for (const [j, path] of leads.entries()) {
+    if (selected && selected.lead !== j) continue
+    result = removeBendTail(result, j)
+    if (result.leads[j].length < path.length) {
+      const kept = new Set(result.leads[j])
+      for (const p of path) if (!kept.has(p)) skippedPoints.delete(p)
+    }
+  }
+  const trimmed = leads.some((ps, i) => ps.length > result.leads[i].length)
+  return {
+    run: result,
+    changed,
+    trimmed,
+    skipped: skippedPoints.size,
+    error: skippedPoints.values().next().value ?? '',
+  }
 }
 
 export function leadGeometry(controls: LeadPoint[], minimum: number) {

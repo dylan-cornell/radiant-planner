@@ -1,5 +1,5 @@
 import { loopLabel, portPoint } from './ports.ts'
-import { validRadius, type LeadPoint } from './leadBends.ts'
+import { removeBendTail, validRadius, type LeadPoint } from './leadBends.ts'
 import { crowded, crowdMessage, inCorridor } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
@@ -161,7 +161,10 @@ export function resizePass(points: Point[], end: 'start' | 'end', delta: Point, 
 }
 
 export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
-  if (part !== 0) return { ...run, leads: run.leads.map((p, i) => (i === part - 1 ? path : p)) }
+  if (part !== 0) {
+    const leads = run.leads.map((p, i) => (i === part - 1 ? path : p))
+    return removeBendTail({ ...run, leads }, part - 1)
+  }
   const leads = run.leads.map((ps, i) => {
     const tip = i ? path.at(-1)! : path[0]
     const next = ps.slice()
@@ -171,7 +174,7 @@ export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
     next[i ? 0 : next.length - 1] = tip
     return next
   })
-  return { ...run, points: path, leads }
+  return leads.reduce((next, _, i) => removeBendTail(next, i), { ...run, points: path, leads })
 }
 
 export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {

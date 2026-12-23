@@ -148,3 +148,106 @@ test('malformed or newly undersized radii cannot bypass the saved plan checks', 
   const p = withLock({ ...plan, pex: { ...plan.pex, radius: 7 } }, 'g', curved)
   assert.match(routes(p)[0].issues.join(' '), /PEX minimum/)
 })
+
+const tip = point(27, 40)
+const tail = {
+  ...run,
+  points: [tip, point(6, 40), point(6, 100), ...points.slice(2)],
+  leads: [[port, point(31, 40), point(23, 40), tip], run.leads[1]],
+}
+const reversed = (r) => ({
+  ...r,
+  points: r.points.slice().reverse(),
+  leads: r.leads
+    .slice()
+    .reverse()
+    .map((p) => p.slice().reverse()),
+})
+
+test('a rounded feed doubles back at the floor only before repair, in either direction', () => {
+  for (const [lead, before] of [tail, reversed(tail)].entries()) {
+    assert.match(verify({ ...lock, runs: [before] }).error, /doubles back/)
+    const result = roundLeads(before, 6, 4, { lead, index: lead ? 2 : 1 })
+    assert.equal(result.trimmed, true)
+    const fixed = result.run
+    assert.equal(fixed.leads[1 - lead], before.leads[1 - lead])
+    const forward = lead ? reversed(fixed) : fixed
+    assert.equal(forward.leads[0].at(-1), forward.points[0])
+    assert.deepEqual(forward.points, [point(25, 40), ...tail.points.slice(1)])
+    assert.equal(forward.leads[0].length, 3)
+    assert.deepEqual(before.leads[lead][lead ? 1 : 2], point(23, 40))
+    const saved = { ...lock, runs: [fixed] }
+    const { loops, error } = verify(saved)
+    assert.equal(error, '')
+    const c = loops[0].curves[lead]
+    near(c.length, 22 + 3 * Math.PI)
+    assert.deepEqual(
+      c.vertices,
+      lead ? [point(25, 40), point(31, 34), port] : [port, point(31, 34), point(25, 40)],
+    )
+    const p = readPlan(JSON.parse(JSON.stringify(withLock(plan, 'g', saved))))
+    const reopened = routes(p)
+    assert.deepEqual(snapshot(reopened[0]), saved)
+    const data = drawingSet(p, allocation(p), reopened, 'ft')
+    const feed = data.sheets
+      .filter((s) => s.kind === 'Feeds')
+      .flatMap((s) => s.points)
+      .filter((s) => s.path === (lead ? 'Return' : 'Supply'))
+    assert.deepEqual(
+      feed.map((s) => s.point),
+      [port, point(31, 34), point(25, 40)],
+    )
+    assert.equal(feed[1].radius, 6)
+    near(data.job.report.runs[0][lead ? 'back' : 'supply'], c.length)
+    const cad = drawing(p, reopened, 'ft')
+      .split('LWPOLYLINE')
+      .find((s) => s.includes('\r\n8\r\n' + (lead ? 'RETURN' : 'SUPPLY') + '\r\n'))
+    assert.match(cad, /\r\n90\r\n3\r\n/)
+    assert.doesNotMatch(cad, /\r\n10\r\n23\r\n/)
+  }
+})
+
+test('bulk rounding drops a redundant reversal without moving a floor join that already fits', () => {
+  const result = roundLeads(tail, 4, 4)
+  assert.equal(result.skipped, 0)
+  assert.equal(result.changed, 3)
+  assert.equal(result.run.points[0], tip)
+  assert.equal(result.run.leads[0].length, 3)
+  assert.equal(verify({ ...lock, runs: [result.run] }).error, '')
+})
+
+test('editing either side of an existing bend does not leave a stub', () => {
+  const path = [port, { ...point(31, 40), bendRadius: 6 }, point(23, 40), tip]
+  const fixed = editPath(tail, 1, path)
+  assert.deepEqual(fixed.points[0], point(25, 40))
+  const old = point(20, 40)
+  const adjusted = editPath(
+    {
+      ...tail,
+      points: [old, ...tail.points.slice(1)],
+      leads: [[...path.slice(0, -1), old], tail.leads[1]],
+    },
+    0,
+    tail.points,
+  )
+  assert.deepEqual(adjusted, fixed)
+})
+
+test('the cleanup leaves real offsets, non-overlapping handles and short passes alone', () => {
+  for (const [next, handle] of [
+    [point(6, 40), point(23, 39)],
+    [point(6, 40), point(28, 40)],
+    [point(26, 40), point(23, 40)],
+    [point(27, 60), point(23, 40)],
+  ]) {
+    const original = {
+      ...tail,
+      points: [tip, next, ...tail.points.slice(2)],
+      leads: [[port, point(31, 40), handle, tip], tail.leads[1]],
+    }
+    const result = roundLeads(original, 6, 0, { lead: 0, index: 1 })
+    assert.equal(result.trimmed, false)
+    assert.deepEqual(result.run.points, original.points)
+    assert.equal(result.run.leads[0][2], handle)
+  }
+})

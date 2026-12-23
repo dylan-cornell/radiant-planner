@@ -613,6 +613,10 @@ export function LoopEditor({
               apply={(next) => {
                 record(run)
                 setRun(next)
+                // Return points are stored floor first, so a removed overlap
+                // shifts the remaining handles back toward index one.
+                if (part === 2 && next.leads[1].length < path.length)
+                  select(Math.max(1, active + next.leads[1].length - path.length))
               }}
             />
           ) : (

@@ -4,7 +4,9 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.7 · Round supply and return corners**
+**v1.3.8 · Clean up rounded floor connections**
+
+If a supply or return point goes past the floor connection and doubles back along the same pass, rounding the adjacent corner removes the overlap. The editor keeps the requested radius and moves the floor endpoint to the tangent only when needed. The next floor turn stays in place. **Undo edit** restores the original points.
 
 ## Rounding a feed corner
 

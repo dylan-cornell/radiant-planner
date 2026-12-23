@@ -32,15 +32,17 @@ export function CornerTools({ run, lead, index, units, minimum, apply }: Props) 
   function round(all: boolean) {
     if (invalid) return
     const result = roundLeads(run, radius, minimum, all ? undefined : { lead, index })
-    if (result.changed) {
+    if (result.changed || result.trimmed) {
       apply(result.run)
       setInput(undefined)
     }
     const summary = all ? result.changed + ' rounded · ' + result.skipped + ' skipped. ' : ''
     const message =
-      !result.skipped && !result.changed
+      !result.skipped && !result.changed && !result.trimmed
         ? 'No square corners left on this loop.'
-        : summary + result.error
+        : summary +
+          (result.trimmed ? 'Removed overlapping pipe at the floor connection. ' : '') +
+          result.error
     setNotice({ run: result.run, message })
   }
   function clear() {
