@@ -1983,3 +1983,54 @@ aside {
 .library [role='alert'] {
   color: #b63321;
 }
+
+button.gridToggle[aria-pressed='true'] {
+  color: #106b60;
+  border-color: #a2d3c8;
+  background: #e4f3ef;
+}
+footer button.gridToggle[aria-pressed='true'] > svg {
+  color: inherit;
+}
+.dsNav .gridToggle span {
+  min-width: 0;
+}
+@media screen and (max-width: 850px) {
+  .gridToggle span {
+    display: none;
+  }
+  .gridToggle {
+    min-width: 32px;
+  }
+  .dsNav {
+    gap: 3px;
+  }
+  .dsNav span[aria-live] {
+    min-width: 0;
+  }
+  .fieldMapBar strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media screen and (max-width: 359px) {
+  footer i {
+    display: none;
+  }
+  footer button {
+    gap: 4px;
+  }
+  .dsNav .dsToggle svg {
+    display: none;
+  }
+  .dsNav button {
+    padding-inline: 4px;
+  }
+}
+@media print {
+  .viewGrid {
+    display: none !important;
+  }
+}

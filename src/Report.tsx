@@ -14,6 +14,7 @@ import {
   Printer,
   TriangleAlert,
 } from 'lucide-react'
+import { ViewerGridButton } from './Grid.tsx'
 import { SheetDrawing } from './Canvas.tsx'
 import { allShapes, area, bounds, length } from './model.ts'
 import type { Plan, Units } from './model.ts'
@@ -474,6 +475,7 @@ export function Report({
                 </label>
               )}
               <div className="spacer" />
+              <ViewerGridButton />
               <button onClick={() => setZoom(!zoom)}>{zoom ? 'Fit drawing' : 'Enlarge drawing'}</button>
             </div>
           ) : (

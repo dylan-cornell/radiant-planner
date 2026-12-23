@@ -1,3 +1,4 @@
+import { GridLayer, ViewerGrid } from './Grid.tsx'
 import { BoilerLayer } from './BoilerLayer.tsx'
 import { boilerId } from './boiler.ts'
 import { RouteLayer } from './RouteLayer.tsx'
@@ -69,6 +70,7 @@ type Props = {
   setTool: (tool: Tool) => void
   units: Units
   snap: boolean
+  showGrid: boolean
   step: number
   dimensions: boolean
   edit: (id: string, field: 'w' | 'h') => void
@@ -283,6 +285,7 @@ function PlanDrawing({
           onPointerDown={(e) => (heating ? onDown(e) : onDown(e, r, 'move'))}
         />
       ))}
+      {sheet && <ViewerGrid view={c} />}
       {floors.map(({ r, x, y, w, h }) => (
         <g key={r.id} transform={'translate(' + x + ' ' + y + ')'} pointerEvents="none">
           {r.openings.map((o, i) => (
@@ -780,6 +783,7 @@ export function Canvas({
   setTool,
   units,
   snap,
+  showGrid,
   step,
   dimensions,
   edit,
@@ -1070,15 +1074,13 @@ export function Canvas({
         setTrace([...trace, v])
         aim(undefined)
       }
-    } else if (g.op === 'draw') notify('Drag across an empty part of the grid to draw a room.')
+    } else if (g.op === 'draw') notify('Drag across empty space to draw a room.')
     else if (tool === 'select' && !g.room && distance(g.start, pixel(e)) < 3) select('')
     current.current = undefined
     draft.current = undefined
     setPreview(undefined)
   }
   const show = preview?.every((r) => r.w > 0 && r.h > 0) ? preview : rooms
-  const grid = step * cam.s
-  const minor = grid * Math.pow(4, Math.max(0, Math.ceil(Math.log(8 / grid) / Math.log(4))))
   const invalid = preview && problem(preview)
   const guide = line?.map((p) => project(p, cam))
   const labels = new Map(
@@ -1108,28 +1110,7 @@ export function Canvas({
         onPointerCancel={cancel}
         aria-label="Floor plan"
       >
-        <defs>
-          {[1, 4].map((n) => (
-            <pattern
-              key={n}
-              id={'grid' + n}
-              width={minor * n}
-              height={minor * n}
-              x={cam.x}
-              y={cam.y}
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d={'M0 ' + minor * n + 'V0H' + minor * n}
-                stroke={n === 1 ? '#e6ebf1' : '#d9e1e9'}
-                fill="none"
-                strokeWidth={n === 1 ? 1.35 : 1.8}
-              />
-            </pattern>
-          ))}
-        </defs>
-        <rect width="100%" height="100%" fill="url(#grid1)" />
-        <rect width="100%" height="100%" fill="url(#grid4)" />
+        {showGrid && <GridLayer view={cam} step={step} editor />}
         <g className={invalid ? 'invalid' : ''}>
           <PlanDrawing
             mains={schedule.mains}
@@ -1301,7 +1282,7 @@ export function Canvas({
         </div>
       )}
       {!tracing && !rooms.length && !preview && (
-        <div className="empty">Drag on the grid with the Room tool to begin</div>
+        <div className="empty">Drag with the Room tool to begin</div>
       )}
       <div className="zoom float">
         <button title="Zoom out" onClick={() => zoom(0.8)}>

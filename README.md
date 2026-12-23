@@ -4,7 +4,9 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.3.0 · Professional installation drawings**
+**v1.3.1 · Professional installation drawings and optional viewing grids**
+
+Use **Grid** beside the spacing menu in the editor or beside zoom in **Installation drawings**, **Installation mode** and the drawing preview in **Print & materials**. On phones look for the four-square icon. The editor and the viewers remember separate visibility settings in this browser. Grid lines follow the editor spacing and thin out when zoomed out. Hiding them leaves **Snap** unchanged. Printed sheets and exported files stay grid-free.
 
 ## Printing an installation set
 
@@ -204,7 +206,7 @@ Moving a room carries zones fully inside it. Resizing walls keeps zones in place
 
 ## Using the editor
 
-- Choose **Room** and drag on empty grid space to draw a rectangle. Select it and drag a wall or corner to resize it. Shared walls between rectangles also adjust adjoining rectangles. Drag the center to move the room. Rooms cannot overlap.
+- Choose **Room** and drag on empty space to draw a rectangle. Select it and drag a wall or corner to resize it. Shared walls between rectangles also adjust adjoining rectangles. Drag the center to move the room. Rooms cannot overlap.
 - Tap a dimension or use **Room properties**. On smaller screens, tap the bottom room bar to open the panel. In imperial mode, enter decimal feet, feet and inches such as `12' 6.5"`, or total inches such as `150"`. Metric entries are in meters.
 - Scroll or pinch to zoom. Drag empty space to pan. Use **Measure** to check the distance between two points. Door and window symbols are schematic.
 - Use **Export → Project file** to back up a plan before clearing site data. Open the file from the plan-name menu. SVG exports are dimensioned illustrations.

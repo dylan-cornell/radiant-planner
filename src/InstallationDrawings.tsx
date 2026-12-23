@@ -10,6 +10,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { ViewerGrid, ViewerGridButton } from './Grid.tsx'
 import { SheetDrawing } from './Canvas.tsx'
 import { FieldDrawing, direction, offsetText } from './FieldDrawing.tsx'
 import { drawingSet, selectedSheets, type DrawingSet, type PortPair, type Sheet } from './drawingSet.ts'
@@ -287,6 +288,7 @@ function FeedPage({
                 fill="#fff"
               />
             ))}
+            <ViewerGrid view={{ x: x(0), y: y(0), s: scale }} />
             {data.job.walls.map((w, i) => (
               <polygon key={i} points={project(w)} stroke="#1e3042" strokeWidth={3} fill="none" />
             ))}
@@ -767,6 +769,7 @@ export function InstallationDrawings(props: Layout & { close: () => void; openRo
             >
               <ChevronRight />
             </button>
+            {['Layout', 'Feeds', 'Loops'].includes(sheet.kind) && <ViewerGridButton />}
             <button aria-label={zoom ? 'Fit sheet' : 'Enlarge sheet'} onClick={() => enlarge(!zoom)}>
               {zoom ? <ZoomOut /> : <ZoomIn />}
             </button>

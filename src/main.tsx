@@ -1,3 +1,4 @@
+import { GridButton, useGridVisibility, ViewerGridProvider } from './Grid.tsx'
 import { InstallationDrawings } from './InstallationDrawings.tsx'
 import { HeatDesign } from './HeatDesign.tsx'
 import { drawing } from './dxf.ts'
@@ -45,7 +46,6 @@ import {
   BedDouble,
   Bath,
   Magnet,
-  Grid2X2,
   Scaling,
   PanelRight,
   ArrowLeftRight,
@@ -158,6 +158,7 @@ function App({ start }: { start: Project }) {
   const [id, select] = useState(plan.routing ? '' : plan.rooms[0]?.id || '')
   const [tool, setTool] = useState<Tool>('select'),
     [units, setUnits] = useState<Units>(get('unit') === 'm' ? 'm' : 'ft')
+  const grid = useGridVisibility('editor')
   const [snap, setSnap] = useState(true),
     [size, setSize] = useState(1),
     [dims, setDims] = useState(true)
@@ -469,7 +470,7 @@ function App({ start }: { start: Project }) {
   )
   function addRoom() {
     changeTool('draw')
-    notify('Drag on empty grid space to draw a room.')
+    notify('Drag on empty space to draw a room.')
   }
   function download(svg = false) {
     setMenu('')
@@ -737,6 +738,7 @@ function App({ start }: { start: Project }) {
           setTool={changeTool}
           units={units}
           snap={snap}
+          showGrid={grid.visible}
           step={step}
           dimensions={dims}
           edit={edit}
@@ -1090,17 +1092,14 @@ function App({ start }: { start: Project }) {
           <span className="switch" />
         </button>
         <i />
-        <label>
-          <Grid2X2 size={15} />
-          <span>Grid</span>
-          <select aria-label="Grid spacing" value={size} onChange={(e) => setSize(+e.target.value)}>
-            {options.map((opt, i) => (
-              <option key={opt} value={2 ** (i - 1)}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </label>
+        <GridButton {...grid} />
+        <select aria-label="Grid spacing" value={size} onChange={(e) => setSize(+e.target.value)}>
+          {options.map((opt, i) => (
+            <option key={opt} value={2 ** (i - 1)}>
+              {opt}
+            </option>
+          ))}
+        </select>
         <i />
         <button title="Toggle dimension labels" aria-pressed={dims} onClick={() => setDims(!dims)}>
           <Scaling size={16} />
@@ -1122,51 +1121,53 @@ function App({ start }: { start: Project }) {
           {message}
         </div>
       )}
-      {modal === 'Installation drawings' && (
-        <InstallationDrawings
-          plan={plan}
-          units={units}
-          schedule={circuits}
-          routes={routes}
-          close={() => setModal('')}
-          openRoutes={() => setModal('Generate routes')}
-        />
-      )}
-      {modal === 'Heating design' && (
-        <HeatDesign
-          plan={plan}
-          units={units}
-          routes={routes}
-          close={() => setModal('')}
-          save={(heat) => commit({ ...plan, heat })}
-          download={saveFile}
-        />
-      )}
-      {modal === 'Installation mode' && (
-        <Install
-          plan={plan}
-          units={units}
-          schedule={circuits}
-          routes={routes}
-          save={commit}
-          saved={saved || saving}
-          close={() => setModal('')}
-          openRoutes={() => setModal('Generate routes')}
-          download={saveFile}
-        />
-      )}
-      {modal === 'Print & materials' && (
-        <Report
-          drawings={() => setModal('Installation drawings')}
-          plan={plan}
-          units={units}
-          schedule={circuits}
-          routes={routes}
-          close={() => setModal('')}
-          openRoutes={() => setModal('Generate routes')}
-          download={saveFile}
-        />
-      )}
+      <ViewerGridProvider step={step}>
+        {modal === 'Installation drawings' && (
+          <InstallationDrawings
+            plan={plan}
+            units={units}
+            schedule={circuits}
+            routes={routes}
+            close={() => setModal('')}
+            openRoutes={() => setModal('Generate routes')}
+          />
+        )}
+        {modal === 'Heating design' && (
+          <HeatDesign
+            plan={plan}
+            units={units}
+            routes={routes}
+            close={() => setModal('')}
+            save={(heat) => commit({ ...plan, heat })}
+            download={saveFile}
+          />
+        )}
+        {modal === 'Installation mode' && (
+          <Install
+            plan={plan}
+            units={units}
+            schedule={circuits}
+            routes={routes}
+            save={commit}
+            saved={saved || saving}
+            close={() => setModal('')}
+            openRoutes={() => setModal('Generate routes')}
+            download={saveFile}
+          />
+        )}
+        {modal === 'Print & materials' && (
+          <Report
+            drawings={() => setModal('Installation drawings')}
+            plan={plan}
+            units={units}
+            schedule={circuits}
+            routes={routes}
+            close={() => setModal('')}
+            openRoutes={() => setModal('Generate routes')}
+            download={saveFile}
+          />
+        )}
+      </ViewerGridProvider>
       <dialog
         className={
           modal === 'Auto-generate groups' || modal === 'Generate routes' ? 'generateDialog' : ''
@@ -1230,9 +1231,9 @@ function App({ start }: { start: Project }) {
               6″, inches as 150″, or switch units for meters.
             </p>
             <p>
-              <strong>Room</strong> draws a rectangle on empty grid space. <strong>Measure</strong>{' '}
-              checks the distance between two points. Drag the background to pan and pinch or scroll to
-              zoom.
+              <strong>Room</strong> draws a rectangle on empty space. The Grid button hides or shows
+              grid lines independently of Snap. <strong>Measure</strong> checks the distance between two
+              points. Drag the background to pan and pinch or scroll to zoom.
             </p>
             <p>
               <strong>Polygon</strong> draws a custom room. Tap corners and finish at the first point or

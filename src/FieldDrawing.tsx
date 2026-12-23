@@ -1,3 +1,4 @@
+import { ViewerGrid } from './Grid.tsx'
 import { BoilerLayer } from './BoilerLayer.tsx'
 import { useId } from 'react'
 import { clearancePaths, vertices, loopInk } from './geometry.ts'
@@ -115,6 +116,7 @@ export function FieldDrawing({
           strokeWidth="1.4"
         />
       ))}
+      {!locator && <ViewerGrid view={{ x: tx, y: ty, s }} />}
       {job.walls.map((ring, i) => (
         <polygon key={i} points={points(ring)} fill="none" stroke="#25374a" strokeWidth="3" />
       ))}

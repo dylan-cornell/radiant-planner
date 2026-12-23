@@ -23,6 +23,7 @@ import { pipeLength } from './piping.ts'
 import { unitLength } from './report.ts'
 import { extraCoil, fieldCSV, installation, passes, recordRun, validLog } from './installation.ts'
 import type { Job, Installation, Run, PressureTest } from './installation.ts'
+import { ViewerGridButton } from './Grid.tsx'
 import { FieldDrawing, LoopSheets, offsetText } from './FieldDrawing.tsx'
 import './install.css'
 
@@ -161,6 +162,7 @@ function Guide(props: Tools & { run: Run; plan: Plan; stock: () => void }) {
           >
             {focus ? 'Full floor' : 'Focus loop'}
           </button>
+          <ViewerGridButton />
           <button onClick={() => setZoom(!zoom)} aria-label={zoom ? 'Fit drawing' : 'Enlarge drawing'}>
             {zoom ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
           </button>
