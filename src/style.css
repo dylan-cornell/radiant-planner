@@ -1787,6 +1787,41 @@ aside {
 .feedSettings p {
   margin-bottom: 10px;
 }
+.transitionFinder {
+  margin: 12px 0 16px;
+  padding: 12px;
+  background: #f3f9f8;
+  border: 1px solid #cde5e2;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.transitionFinder p:last-child {
+  margin-bottom: 0;
+}
+.transitionFinder strong {
+  color: #0c635b;
+}
+.transitionFinder progress {
+  width: 100%;
+  accent-color: #11766a;
+  margin-top: 8px;
+}
+.transitionFinder button {
+  width: 100%;
+  white-space: normal;
+  min-height: 40px;
+}
+.transitionFinder .findTransition {
+  background: #116e65;
+  color: white;
+  font-weight: 600;
+}
+.transitionFinder .findTransition:hover:not(:disabled) {
+  background: #095951;
+}
+.transitionFinder [role='status']:not(:empty) {
+  margin-bottom: 10px;
+}
 
 .library {
   overflow-wrap: anywhere;

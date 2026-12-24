@@ -1,3 +1,4 @@
+import { findTransition, searchLimit } from '../src/transition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkFeeds, gridEntry, transitionLength, innerPitch, connectionRadius } from '../src/feeds.ts'
@@ -169,4 +170,85 @@ test('legacy settings stay opt-in and malformed integration settings fail import
     { highlight: 1 },
   ])
     assert.throws(() => readPlan({ ...shop, manifolds: [{ ...m, feeds: patch }] }))
+})
+
+test('the shop needs 64 inches with 8-inch centers and a 300 ft limit, without editing the plan', () => {
+  const before = structuredClone(shop)
+  const steps = []
+  const best = findTransition({ plan: shop, id: 'm' }, (n) => steps.push(n))
+  assert.equal(best.transition, 64)
+  assert.deepEqual(
+    steps,
+    Array.from({ length: 64 }, (_, i) => i + 1),
+  )
+  assert.ok(best.transition > transitionLength(m))
+  assert.equal(best.count, 7)
+  assert.ok(best.longest <= best.limit && best.limit === 3600)
+  assert.deepEqual(best.warnings, [])
+  assert.deepEqual(shop, before)
+  const next = { ...shop, manifolds: [{ ...m, feeds: { ...m.feeds, transition: best.transition } }] }
+  const { r, routes } = layout(next)
+  assert.deepEqual(snapshot(r), snapshot(best.routes[0]))
+  assert.equal(review(next, routes, r, snapshot(r)).error, '')
+  assert.equal(r.row.pex.spacing, 8)
+  assert.ok(!r.crowded && !r.feedConflict)
+  assert.ok(layout({ ...shop, manifolds: [{ ...m, feeds: { ...m.feeds, transition: 63 } }] }).r.crowded)
+})
+
+const small = { ...room, w: 120, h: 120 }
+const first = { ...small, kind: 'group', id: 'first', assignment: { target: 'm', pins: [2] } }
+const connected = {
+  ...m,
+  x: 60,
+  y: 0,
+  ports: 2,
+  vertical: false,
+  feeds: { integrated: true, transition: 2.25, outerSpacing: 7, spacing: 2.75, radius: 12 },
+}
+const pair = {
+  name: 'Two',
+  rooms: [small, { ...small, x: 200, id: 'r2' }],
+  zones: [first, { ...first, x: 200, id: 'second', assignment: { target: 'n' } }],
+  manifolds: [connected, { ...connected, id: 'n', x: 260, feeds: { integrated: true, transition: 1 } }],
+  pex: defaults,
+  routing: 'serpentine',
+}
+
+test('preserve custom centers, fractional settings, pinned ports and an independent crowded manifold', () => {
+  const before = structuredClone(pair)
+  const steps = []
+  const result = findTransition({ plan: pair, id: 'm' }, (n) => steps.push(n))
+  assert.deepEqual(steps, [1, 2, 2.25, 3, 4])
+  assert.equal(result.count, 1)
+  const [a, b] = result.routes
+  assert.deepEqual(a.row.ports, [2])
+  assert.deepEqual(a.row.manifold.feeds, { ...connected.feeds, transition: 4 })
+  assert.deepEqual(b.row.manifold, pair.manifolds[1])
+  assert.ok(b.crowded && !a.crowded)
+  assert.deepEqual(pair, before)
+  const locked = withLock(pair, 'first', snapshot(a))
+  const resultLocked = findTransition({ plan: locked, id: 'm' })
+  assert.deepEqual(snapshot(resultLocked.routes[0]), snapshot(a))
+})
+
+test('a shorter layout cannot silently drop a pin on a missing second loop', () => {
+  const plan = { ...pair, zones: [{ ...first, assignment: { target: 'm', pins: [0, 2] } }] }
+  assert.equal(findTransition({ plan, id: 'm' }), null)
+})
+
+test('an unconnectable group on the same bank cannot disappear to produce a fit', () => {
+  const plan = { ...pair, zones: [first, { ...first, x: 200, id: 'unreachable' }] }
+  const steps = []
+  assert.equal(
+    findTransition({ plan, id: 'm' }, (n) => steps.push(n)),
+    null,
+  )
+  assert.equal(steps.at(-1), 96)
+  assert.equal(searchLimit({ ...connected, feeds: { integrated: true, transition: 123.25 } }), 123.25)
+  assert.throws(() => findTransition({ plan: { ...pair, zones: [] }, id: 'm' }), /Assign/)
+  assert.throws(
+    () =>
+      findTransition({ plan: { ...pair, manifolds: [{ ...connected, feeds: undefined }] }, id: 'm' }),
+    /Enable/,
+  )
 })

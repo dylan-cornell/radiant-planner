@@ -4,6 +4,14 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
+**v1.4.1 · Find the shortest manifold transition**
+
+Select a manifold in **Piping → Feed spacing & corridor**, enable **Integrate feeds into floor pattern** and choose **Find shortest transition**. The search keeps the floor and feed spacing you chose. It checks all groups on that manifold together, including locked runs and pinned ports. Choose your pattern in **Routes** first or the search will use Spiral.
+
+The planner tests lengths in ascending 1″ (25.4 mm) steps through 8 ft or your current maximum, whichever is greater. It also checks your exact saved maximum if it falls between steps. A longer suggestion is flagged. Review the diagram, loop count, longest loop and any warnings before applying. **Apply** changes only this manifold’s maximum. An automatic connection radius follows the maximum, while an explicit radius stays fixed. **Cancel search** and **Dismiss** leave the plan alone. **Undo** restores the previous setting.
+
+The result is the shortest passing length found at that resolution for the selected routing settings. Verify manufacturer bend limits, takeoff clearances, coverage and extra tubing per end before installation.
+
 **v1.4.0 · Spread long manifold feeds onto the floor grid**
 
 Select a manifold in **Piping → Feed spacing & corridor** and turn on **Integrate feeds into floor pattern**. New manifolds start with integration on. Older projects retain the original routing until you enable it for each manifold. Existing locks stay stored. If their geometry conflicts with the new rules, restore the original settings or unlock the group to regenerate it.

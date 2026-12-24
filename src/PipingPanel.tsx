@@ -1,4 +1,5 @@
 import { defaultPitch, validPitch, manifoldSize, validBody } from './ports.ts'
+import { TransitionFinder } from './TransitionFinder.tsx'
 import { connectionRadius, innerPitch, transitionLength, validFeeds, type FeedRules } from './feeds.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
@@ -598,6 +599,17 @@ function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
           {r.highlight !== false ? 'Amber lines need review. ' : ''}
           {conflict.issues.join(' ')}
         </p>
+      )}
+      {r.integrated && (
+        <TransitionFinder
+          plan={props.plan}
+          m={m}
+          units={props.units}
+          apply={(transition) => {
+            change({ ...r, transition })
+            props.notify('Transition set to ' + length(transition, props.units))
+          }}
+        />
       )}
       <label>
         Corridor direction

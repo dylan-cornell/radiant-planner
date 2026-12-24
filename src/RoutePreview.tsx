@@ -222,6 +222,8 @@ export function RoutePreview({
             .filter(Boolean)
             .join(' · ')}
           . Review the marked groups below.
+          {routes.some((r) => r.crowded && r.row.manifold?.feeds?.integrated) &&
+            ' To find the shortest transition, select the manifold in Piping and open Feed spacing & corridor.'}
         </p>
       )}
       <div className="runHeading">
