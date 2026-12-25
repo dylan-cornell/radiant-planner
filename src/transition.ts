@@ -1,5 +1,5 @@
 import { requiresContact, touches } from './connections.ts'
-import { transitionLength, validFeeds } from './feeds.ts'
+import { automaticLimit, automaticTransition, transitionLength, validFeeds } from './feeds.ts'
 import { coverage } from './geometry.ts'
 import { review, snapshot } from './manual.ts'
 import type { Plan } from './model.ts'
@@ -21,7 +21,7 @@ export type TransitionMessage =
   | { error: string }
 
 // A longer option is a suggestion only. The saved limit stays in force until Apply.
-export const searchLimit = (m: Manifold) => Math.max(96, transitionLength(m))
+export const searchLimit = (m: Manifold) => Math.max(automaticLimit, transitionLength(m))
 
 function incomplete({ row, loops, crowded, feedConflict }: Route) {
   return (
@@ -37,9 +37,19 @@ function incomplete({ row, loops, crowded, feedConflict }: Route) {
 }
 
 export function findTransition(
-  { plan, id }: TransitionSearch,
+  search: TransitionSearch,
   progress?: (inches: number) => void,
 ): TransitionResult | null {
+  const result = scan(search, progress, false)
+  if (result === undefined) throw Error('Assign a heating group to this manifold first.')
+  return result
+}
+
+function scan(
+  { plan, id }: TransitionSearch,
+  progress: ((inches: number) => void) | undefined,
+  automatic: boolean,
+): TransitionResult | null | undefined {
   const ms = plan.manifolds ?? []
   const m = ms.find((item) => item.id === id)
   if (!m?.feeds?.integrated || !validFeeds(m.feeds))
@@ -57,8 +67,8 @@ export function findTransition(
     const eligible = requiresContact(plan) ? ms.filter((item) => touches(group, item, zones)) : ms
     return eligible.length === 1 && eligible[0].id === id
   })
-  if (!selected.some(Boolean)) throw Error('Assign a heating group to this manifold first.')
-  const baseline = generateRoutes(original, zones, pattern)
+  if (!selected.some(Boolean)) return undefined
+  const baseline = generateRoutes(original, zones, pattern, !automatic)
   const current = transitionLength(m)
   // Feasibility can change in either direction when a fan shifts past a
   // keep-out. Scan in order, including the exact saved value for metric plans.
@@ -82,7 +92,7 @@ export function findTransition(
       )
     )
       continue
-    const routes = trial === original ? baseline : generateRoutes(trial, zones, pattern)
+    const routes = trial === original ? baseline : generateRoutes(trial, zones, pattern, !automatic)
     if (
       routes.some(
         (r, i) =>
@@ -107,4 +117,34 @@ export function findTransition(
     }
   }
   return null
+}
+
+// A null length identifies a bank that was checked but has no passing route.
+// Unused manifolds are omitted. Keep geometry out of the worker response.
+export type Sizing = { id: string; length: number | null }
+export type SizingMessage = { checking: number; bank: number } | { sizes: Sizing[] } | { error: string }
+
+export function sizedPlan(plan: Plan, sizes: Sizing[]): Plan {
+  let changed = false
+  const manifolds = plan.manifolds?.map((m) => {
+    if (!automaticTransition(m)) return m
+    const transition = sizes.find((s) => s.id === m.id)?.length ?? undefined
+    if (m.feeds?.transition === transition) return m
+    changed = true
+    return { ...m, feeds: { ...m.feeds, automatic: true, transition } }
+  })
+  return changed ? { ...plan, manifolds } : plan
+}
+
+// Start every new layout from the same 4 ft baseline. Apply each passing
+// bank before searching the next, retaining the cross-bank checks in scan.
+export function sizeTransitions(plan: Plan, checking?: (bank: number, inches: number) => void) {
+  const sizes: Sizing[] = []
+  const base = sizedPlan(plan, [])
+  for (const [i, m] of (base.manifolds ?? []).entries()) {
+    if (!automaticTransition(m)) continue
+    const result = scan({ plan: sizedPlan(base, sizes), id: m.id }, (n) => checking?.(i + 1, n), true)
+    if (result !== undefined) sizes.push({ id: m.id, length: result?.transition ?? null })
+  }
+  return sizes
 }

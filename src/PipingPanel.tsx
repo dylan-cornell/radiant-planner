@@ -1,6 +1,16 @@
 import { defaultPitch, validPitch, manifoldSize, validBody } from './ports.ts'
 import { TransitionFinder } from './TransitionFinder.tsx'
-import { connectionRadius, innerPitch, transitionLength, validFeeds, type FeedRules } from './feeds.ts'
+import {
+  automaticTransition,
+  preferredTransition,
+  automaticLimit,
+  connectionRadius,
+  innerPitch,
+  transitionLength,
+  validFeeds,
+  type FeedRules,
+} from './feeds.ts'
+import type { useTransitions } from './useTransitions.ts'
 import { validBoiler, type Boiler } from './boiler.ts'
 import type { Route } from './routes.ts'
 import { nearWall, validDistance, wallRules, setbackSummary, type Setbacks } from './setbacks.ts'
@@ -25,6 +35,7 @@ import type { Assignment, CircuitPlan, Manifold, Pex, Schedule } from './piping.
 import type { Plan, Room, Units } from './model.ts'
 
 type PanelProps = {
+  sizing: ReturnType<typeof useTransitions>
   plan: Plan
   units: Units
   routes?: Route[]
@@ -493,6 +504,9 @@ function BoilerPanel({ plan, schedule, placeBoiler, changeBoiler, units, notify 
 }
 function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
   const r = m.feeds ?? {}
+  const auto = automaticTransition(m)
+  const { pending, sizes, error } = props.sizing
+  const result = sizes?.find((s) => s.id === m.id)
   const factor = props.units === 'ft' ? 1 : 25.4
   const perUnit = props.units === 'ft' ? 12 : 1 / 0.0254
   const conflict = props.routes?.find((route) => route.row.manifold?.id === m.id && route.crowded)
@@ -543,17 +557,56 @@ function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
       </label>
       {r.integrated && (
         <>
-          <Value
-            numeric
-            label={'Maximum transition (' + props.units + ')'}
-            value={String(+(transitionLength(m) / perUnit).toFixed(5))}
-            apply={(v) => {
-              const transition = v ? +v.replace(',', '.') * perUnit : undefined
-              if (transition !== undefined && !(transition > 0 && transition <= 1200))
-                return props.notify('Enter a positive transition up to 100 ft or 30.48 m.')
-              change({ ...r, transition })
-            }}
-          />
+          <label>
+            Transition mode
+            <select
+              value={auto ? 'auto' : 'manual'}
+              onChange={(e) => {
+                const automatic = e.target.value === 'auto'
+                change({ ...r, automatic, transition: automatic ? undefined : transitionLength(m) })
+              }}
+            >
+              <option value="auto">Automatic</option>
+              <option value="manual">Manual</option>
+            </select>
+          </label>
+          {auto ? (
+            <div className="autoSizing" role="status">
+              <strong>
+                {pending
+                  ? 'Finding shortest transition…'
+                  : result?.length
+                    ? 'Transition · ' + length(result.length, props.units)
+                    : 'Automatic transition'}
+              </strong>
+              {error || result?.length === null ? (
+                <p className="issue">
+                  {error ||
+                    'No fit through ' +
+                      length(automaticLimit, props.units) +
+                      '. Move the manifold or split the group.'}
+                </p>
+              ) : (
+                <p>
+                  {props.plan.routing ? '' : 'Choose Routes to calculate. '}Prefers{' '}
+                  {length(preferredTransition, props.units)} or less. Searches up to{' '}
+                  {length(automaticLimit, props.units)} at your chosen spacing.
+                </p>
+              )}
+            </div>
+          ) : (
+            <Value
+              numeric
+              label={'Maximum transition (' + props.units + ')'}
+              value={String(+(transitionLength(m) / perUnit).toFixed(5))}
+              apply={(v) => {
+                const transition = v ? +v.replace(',', '.') * perUnit : undefined
+                if (transition !== undefined && !(transition > 0 && transition <= 1200))
+                  return props.notify('Enter a positive transition up to 100 ft or 30.48 m.')
+                change({ ...r, transition })
+              }}
+            />
+          )}
           <p>
             Measured from the manifold along each lead. White dots mark where grid spacing starts on the
             plan.
@@ -600,7 +653,7 @@ function FeedSettings({ m, props }: { m: Manifold; props: PanelProps }) {
           {conflict.issues.join(' ')}
         </p>
       )}
-      {r.integrated && (
+      {r.integrated && !auto && (
         <TransitionFinder
           plan={props.plan}
           m={m}

@@ -1,7 +1,14 @@
-import { findTransition, searchLimit } from '../src/transition.ts'
+import { findTransition, searchLimit, sizeTransitions, sizedPlan } from '../src/transition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkFeeds, gridEntry, transitionLength, innerPitch, connectionRadius } from '../src/feeds.ts'
+import {
+  automaticTransition,
+  checkFeeds,
+  gridEntry,
+  transitionLength,
+  innerPitch,
+  connectionRadius,
+} from '../src/feeds.ts'
 import { readPlan } from '../src/model.ts'
 import { defaults, schedule } from '../src/piping.ts'
 import { coverage } from '../src/geometry.ts'
@@ -251,4 +258,87 @@ test('an unconnectable group on the same bank cannot disappear to produce a fit'
       findTransition({ plan: { ...pair, manifolds: [{ ...connected, feeds: undefined }] }, id: 'm' }),
     /Enable/,
   )
+})
+
+test('automatic sizing checks through the preferred 4 ft before extending without changing spacing', () => {
+  const initial = structuredClone(shop)
+  const lengths = []
+  const sizes = sizeTransitions(shop, (bank, n) => lengths.push([bank, n]))
+  assert.deepEqual(sizes, [{ id: 'm', length: 64 }])
+  assert.deepEqual(
+    lengths,
+    Array.from({ length: 64 }, (_, i) => [1, i + 1]),
+  )
+  assert.deepEqual(shop, initial)
+  const saved = readPlan(JSON.parse(JSON.stringify(sizedPlan(shop, sizes))))
+  assert.deepEqual(saved.manifolds[0].feeds, { integrated: true, automatic: true, transition: 64 })
+  assert.equal(saved.pex.spacing, 8)
+  assert.equal(layout(saved).r.loops.length, 7)
+  assert.deepEqual(layout(saved).r.issues, [])
+  saved.manifolds[0].feeds.outerSpacing = 5
+  const next = sizeTransitions(saved)
+  assert.deepEqual(next, [{ id: 'm', length: 48 }])
+  assert.equal(layout(sizedPlan(saved, next)).r.loops.length, 8)
+})
+
+test('independent automatic manifolds keep pins, unused ports and locked paths', () => {
+  const plan = {
+    ...pair,
+    manifolds: [
+      ...pair.manifolds.map((m) => ({ ...m, feeds: { ...m.feeds, automatic: true } })),
+      { ...m, id: 'unused', x: 640 },
+    ],
+  }
+  const sizes = sizeTransitions(plan)
+  assert.deepEqual(sizes, [
+    { id: 'm', length: 4 },
+    { id: 'n', length: 5 },
+  ])
+  const solved = sizedPlan(plan, sizes)
+  const { routes } = layout(solved)
+  assert.deepEqual(routes[0].row.ports, [2])
+  const locked = withLock(solved, 'first', snapshot(routes[0]))
+  const next = sizedPlan(locked, sizeTransitions(locked))
+  assert.deepEqual(snapshot(layout(next).routes[0]), snapshot(routes[0]))
+  assert.equal(next.manifolds[0].feeds.outerSpacing, 7)
+  assert.equal(next.manifolds[0].feeds.radius, 12)
+  assert.equal(next.manifolds[0].feeds.spacing, 2.75)
+})
+
+test('a failed bank stops at 8 ft and does not relax the radius or change its manual neighbor', () => {
+  const plan = structuredClone(pair)
+  plan.manifolds[1].feeds = { integrated: true, automatic: true, radius: 0, transition: 80 }
+  const steps = []
+  const sizes = sizeTransitions(plan, (bank, n) => steps.push([bank, n]))
+  assert.deepEqual(
+    steps,
+    Array.from({ length: 96 }, (_, i) => [2, i + 1]),
+  )
+  assert.deepEqual(sizes, [{ id: 'n', length: null }])
+  const result = sizedPlan(plan, sizes)
+  assert.equal(result.manifolds[0], plan.manifolds[0])
+  assert.equal(result.manifolds[1].feeds.radius, 0)
+  assert.equal(result.manifolds[1].feeds.transition, undefined)
+  assert.ok(layout(result).routes[1].crowded)
+})
+
+test('legacy settings, manual lengths and invalid automatic lengths', () => {
+  assert.ok(automaticTransition(m))
+  for (const feeds of [
+    undefined,
+    { integrated: false },
+    { integrated: true, transition: 48 },
+    { integrated: true, automatic: false },
+    { integrated: true, automatic: false, transition: 130 },
+  ]) {
+    const manual = readPlan({ ...shop, manifolds: [{ ...m, feeds }] })
+    assert.ok(!automaticTransition(manual.manifolds[0]))
+    assert.deepEqual(sizeTransitions(manual), [])
+    assert.equal(sizedPlan(manual, []), manual)
+  }
+  for (const patch of [{ automatic: 1 }, { automatic: true, transition: 97 }]) {
+    assert.throws(() =>
+      readPlan({ ...shop, manifolds: [{ ...m, feeds: { integrated: true, ...patch } }] }),
+    )
+  }
 })

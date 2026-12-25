@@ -4,6 +4,7 @@ import { intersects } from './crossings.ts'
 
 export type FeedRules = {
   integrated?: boolean
+  automatic?: boolean
   transition?: number
   outerSpacing?: number
   highlight?: boolean
@@ -21,9 +22,12 @@ export function validFeeds(r?: FeedRules) {
       typeof r === 'object' &&
       !Array.isArray(r) &&
       (r.integrated === undefined || typeof r.integrated === 'boolean') &&
+      (r.automatic === undefined || typeof r.automatic === 'boolean') &&
       (r.highlight === undefined || typeof r.highlight === 'boolean') &&
       (r.transition === undefined ||
-        (Number.isFinite(r.transition) && r.transition > 0 && r.transition <= 1200)) &&
+        (Number.isFinite(r.transition) &&
+          r.transition > 0 &&
+          r.transition <= (r.automatic ? automaticLimit : 1200))) &&
       (r.outerSpacing === undefined ||
         (Number.isFinite(r.outerSpacing) && r.outerSpacing > 0 && r.outerSpacing <= 48)) &&
       (r.axis === undefined || r.axis === 'x' || r.axis === 'y') &&
@@ -38,7 +42,12 @@ export function validFeeds(r?: FeedRules) {
   )
 }
 
-export const transitionLength = (m: Manifold) => m.feeds?.transition ?? 48
+export const preferredTransition = 48
+export const automaticLimit = 96
+// A saved explicit length predating automatic mode is a manual override.
+export const automaticTransition = (m: Manifold) =>
+  !!m.feeds?.integrated && (m.feeds.automatic ?? m.feeds.transition === undefined)
+export const transitionLength = (m: Manifold) => m.feeds?.transition ?? preferredTransition
 export const connectionRadius = (m: Manifold) =>
   m.feeds?.radius ?? (m.feeds?.integrated ? Math.min(24, transitionLength(m) / 2) : 12)
 export const innerPitch = (m: Manifold) => m.feeds?.spacing || (m.feeds?.integrated ? 2.5 : 0)

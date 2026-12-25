@@ -4,9 +4,17 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
-**v1.4.1 · Find the shortest manifold transition**
+**v1.4.2 · Automatic manifold transitions**
 
-Select a manifold in **Piping → Feed spacing & corridor**, enable **Integrate feeds into floor pattern** and choose **Find shortest transition**. The search keeps the floor and feed spacing you chose. It checks all groups on that manifold together, including locked runs and pinned ports. Choose your pattern in **Routes** first or the search will use Spiral.
+Choose **Routes** and select a pattern. New manifolds start with integrated feeds, automatic transitions, floor-matched spacing and congestion highlighting. For each active manifold the planner checks 1″ (25.4 mm) steps from shortest to longest. It first tries up to 4 ft (1.2192 m), then extends only as needed to 8 ft (2.4384 m). The preview shows the result for each manifold. **Show on plan** applies it. When routes are visible, editing the layout recalculates the lengths in the background.
+
+The search keeps your spacing, explicit connection radius, pinned ports and locked runs. If no length passes, the planner flags that manifold and uses the 4 ft starting value for review. Try moving the manifold or splitting the group. Confirm port clearances, bend radii and tubing allowances before installation.
+
+Under **Piping → Feed spacing & corridor → Transition mode**, select **Manual** to set a fixed maximum. Previously saved explicit lengths stay manual. Integrated manifolds without a saved length use Automatic. Older projects with integration off can opt in per manifold.
+
+**Manual mode · Find the shortest manifold transition**
+
+In Manual mode, choose **Find shortest transition** for a one-time suggestion. The search keeps the floor and feed spacing you chose. It checks all groups on that manifold together, including locked runs and pinned ports. Choose your pattern in **Routes** first or the search will use Spiral.
 
 The planner tests lengths in ascending 1″ (25.4 mm) steps through 8 ft or your current maximum, whichever is greater. It also checks your exact saved maximum if it falls between steps. A longer suggestion is flagged. Review the diagram, loop count, longest loop and any warnings before applying. **Apply** changes only this manifold’s maximum. An automatic connection radius follows the maximum, while an explicit radius stays fixed. **Cancel search** and **Dismiss** leave the plan alone. **Undo** restores the previous setting.
 
@@ -16,7 +24,7 @@ The result is the shortest passing length found at that resolution for the selec
 
 Select a manifold in **Piping → Feed spacing & corridor** and turn on **Integrate feeds into floor pattern**. New manifolds start with integration on. Older projects retain the original routing until you enable it for each manifold. Existing locks stay stored. If their geometry conflicts with the new rules, restore the original settings or unlock the group to regenerate it.
 
-- **Maximum transition** defaults to 4 ft (1.2192 m), measured along each supply and return from its manifold end. With the manifold selected, white dots mark this distance on long leads. A short lead can terminate before the dot.
+- **Maximum transition** is measured along each supply and return from its manifold end. With the manifold selected, white dots mark this distance on long leads. A short lead can terminate before the dot.
 - **Min. centers** defaults to 2.5″ in integrated mode. The spacing check starts outside the adjustable dashed connection circle, initially half the transition distance up to 24″. Lines converge schematically inside this circle. Verify the actual port takeoffs, minimum spacing and bend limits with the tubing and manifold manufacturers.
 - Beyond the transition, straight runs follow the floor axes. The router reserves parallel lanes at the group's pipe spacing or the selected **Custom spacing**, then shortens nearby passes. The pipe grid follows the routing corridor and is independent of the drawing's snap grid. Both leads count toward coverage and loop length. Set **Min. bend radius** in the PEX settings to size automatic feed bends on rectangular layouts.
 - Amber highlights identify feeds that fail spacing or transition checks. **Highlight congested piping** controls the overlay only. A flagged preview is blocked from locking and installation sign-off. Try a longer transition, adjust the manifold location or split the group. Use custom spacing only where the design allows it. Check **Optimize routes → Show gaps** before installation. Small or irregular groups may need manual editing.

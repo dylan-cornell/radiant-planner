@@ -10,6 +10,7 @@ import { Install } from './Install.tsx'
 import { Report } from './Report.tsx'
 import { GroupPreview } from './GroupPreview.tsx'
 import { RoutePreview } from './RoutePreview.tsx'
+import { useTransitions } from './useTransitions.ts'
 import { generateRoutes } from './routes.ts'
 import { WandSparkles, Route as RouteIcon } from 'lucide-react'
 import { schedule, withoutManifold, maxManifolds } from './piping.ts'
@@ -151,7 +152,10 @@ function Field({
   )
 }
 function App({ start }: { start: Project }) {
-  const [plan, setPlan] = useState<Plan>(start.plan)
+  const [source, setPlan] = useState<Plan>(start.plan)
+  const [modal, setModal] = useState('')
+  const sizing = useTransitions(source, source.routing, !modal)
+  const { plan } = sizing
   const current = useRef(start)
   const [projectId, activate] = useState(start.id)
   const [project, setProject] = useState(start)
@@ -165,7 +169,6 @@ function App({ start }: { start: Project }) {
     [size, setSize] = useState(1),
     [dims, setDims] = useState(true)
   const [menu, setMenu] = useState(''),
-    [modal, setModal] = useState(''),
     [open, setOpen] = useState(false)
   const [positionId, setPositionId] = useState('')
   const [saving, setSaving] = useState(true)
@@ -215,6 +218,8 @@ function App({ start }: { start: Project }) {
   )
   const contactIssue = circuits.groups.find((r) => r.contactError && r.group.id === id)
   const routeAlert =
+    !!sizing.error ||
+    sizing.sizes?.some((s) => s.length === null) ||
     !!circuits.mains?.warnings.length ||
     circuits.groups.some((r) => r.contactError) ||
     routes?.some(
@@ -466,7 +471,7 @@ function App({ start }: { start: Project }) {
     setModal('Installation mode')
   }
   const installButton = routes?.some((r) => r.loops.length) ? (
-    <button className="installButton" onClick={install}>
+    <button className="installButton" disabled={sizing.pending} onClick={install}>
       <ClipboardCheck size={16} />
       Install
     </button>
@@ -648,7 +653,12 @@ function App({ start }: { start: Project }) {
           <CircleHelp />
         </button>
         <div className="menuWrap export">
-          <button className="primary" aria-label="Export" onClick={() => toggle('export')}>
+          <button
+            className="primary"
+            aria-label="Export"
+            disabled={sizing.pending}
+            onClick={() => toggle('export')}
+          >
             <Download size={17} />
             <span>Export</span>
             <ChevronDown size={14} />
@@ -740,7 +750,7 @@ function App({ start }: { start: Project }) {
                 id: crypto.randomUUID(),
                 name: 'Manifold ' + n,
                 ports: 6,
-                feeds: { integrated: true },
+                feeds: { integrated: true, automatic: true },
                 vertical: false,
               }
               commit({ ...plan, manifolds: [...manifolds, item] })
@@ -828,6 +838,7 @@ function App({ start }: { start: Project }) {
           {piping ? (
             <PipingPanel
               plan={plan}
+              sizing={sizing}
               units={units}
               schedule={circuits}
               report={() => setModal('Print & materials')}
@@ -1137,9 +1148,12 @@ function App({ start }: { start: Project }) {
           </button>
         </div>
       </footer>
-      {message && (
+      {(message || (sizing.pending && !modal)) && (
         <div role="status" className="toast">
-          {message}
+          {message ||
+            (sizing.progress
+              ? 'Finding shortest transition · M' + sizing.progress.bank
+              : 'Checking manifold transitions…')}
         </div>
       )}
       <ViewerGridProvider step={step}>
@@ -1317,10 +1331,12 @@ function App({ start }: { start: Project }) {
             </p>
             <p>
               Choose <strong>Routes</strong> after creating a group. Pick a spiral or serpentine
-              pattern, then tap a group name to inspect its floor runs. Show on plan displays numbered
-              runs in Piping and in the SVG drawing. Use Edit on a loop to slide passes, add a jog or
-              move feed points. Keep &amp; lock group preserves those paths and ports. Choose Show on
-              plan to save. Unlock regenerates the group.
+              pattern. Automatic transitions use the shortest passing length up to 8 ft per manifold. In
+              Piping, open Feed spacing &amp; corridor and choose Manual to set your own maximum. Tap a
+              group name to inspect its floor runs. Show on plan displays numbered runs in Piping and in
+              the SVG drawing. Use Edit on a loop to slide passes, add a jog or move feed points. Keep
+              &amp; lock group preserves those paths and ports. Choose Show on plan to save. Unlock
+              regenerates the group.
             </p>
             <p>
               In <strong>Routes → Loop boundaries</strong>, choose two neighboring runs and drag their

@@ -1,4 +1,7 @@
 import { loopLabel } from './ports.ts'
+import { automaticTransition, automaticLimit, preferredTransition } from './feeds.ts'
+import { useTransitions } from './useTransitions.ts'
+import { length } from './model.ts'
 import { BoundaryEditor } from './BoundaryEditor.tsx'
 import { divisionsOf, seams } from './divisions.ts'
 import { Columns2 } from 'lucide-react'
@@ -31,22 +34,24 @@ export function RoutePreview({
   apply: (plan: Plan) => void
   cancel: () => void
 }) {
-  const [plan, setPlan] = useState(original)
+  const [draft, setPlan] = useState(original)
+  const [pattern, setPattern] = useState<Pattern>(original.routing ?? 'spiral')
+  const { plan, pending, progress, sizes, error } = useTransitions(draft, pattern)
   const wallSummary = setbackSummary(plan, units)
   const [optimizing, setOptimizing] = useState(false)
   const [divide, setDivide] = useState<{ group: number; start: number }>()
   const [edit, setEdit] = useState<{ group: number; index: number; number: number }>()
   const [notice, warn] = useState('')
-  const [pattern, setPattern] = useState<Pattern>(plan.routing ?? 'spiral')
   const [focus, setFocus] = useState('')
   const routes = useMemo(() => {
+    if (pending) return []
     const zones = plan.zones ?? []
     const selected =
       plan === original && pattern === (plan.routing ?? 'spiral')
         ? schedule
         : allocate({ ...plan, routing: pattern }, coverage(zones).usable)
     return generateRoutes(selected, zones, pattern)
-  }, [schedule, plan, original, pattern])
+  }, [schedule, plan, original, pattern, pending])
   const loops = routes.flatMap((r) => r.loops)
   const floor = loops.reduce((sum, l) => sum + l.floor, 0)
   const travel = loops.reduce((sum, l) => sum + l.travel, 0)
@@ -57,7 +62,7 @@ export function RoutePreview({
   const tight = routes.reduce((sum, r) => sum + r.loops.filter((l) => l.tight).length, 0)
   const crowded = routes.some((r) => r.crowded)
   const conflicts = routes.filter((r) => r.feedConflict).length
-  const changed = plan !== original
+  const changed = draft !== original
   function update(id: string, lock?: RouteLock) {
     setPlan(withLock(plan, id, lock))
     setDivide(undefined)
@@ -113,42 +118,113 @@ export function RoutePreview({
       />
     )
   }
+  const patterns = (
+    <div className="patterns">
+      {(['spiral', 'serpentine'] as const).map((p) => (
+        <button
+          key={p}
+          aria-pressed={pattern === p}
+          onClick={() => {
+            setPattern(p)
+            warn('')
+          }}
+        >
+          <svg
+            width="32"
+            height="28"
+            viewBox="0 0 32 28"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d={
+                p === 'spiral'
+                  ? 'M2 2H30V26H2V12H20V16H7V21H25V7H2'
+                  : 'M2 2H27a3 3 0 0 1 0 6H5a3 3 0 0 0 0 6H27a3 3 0 0 1 0 6H5a3 3 0 0 0 0 6H30'
+              }
+            />
+          </svg>
+          {p === 'spiral' ? 'Spiral' : 'Serpentine'}
+        </button>
+      ))}
+    </div>
+  )
+  const actions = (
+    <div className="groupActions">
+      {plan.routing && !changed && (
+        <button onClick={() => apply({ ...plan, routing: undefined })}>
+          {plan.zones?.some((g) => g.lock) ? 'Hide routes' : 'Clear routes'}
+        </button>
+      )}
+      <button onClick={cancel}>Cancel</button>
+      <button
+        className="primary"
+        disabled={pending || !!error || (!loops.length && !changed)}
+        onClick={() => {
+          let next = plan
+          for (const { row } of routes)
+            if (row.refreshed) next = withLock(next, row.group.id, row.refreshed)
+          apply({ ...next, routing: pattern })
+        }}
+      >
+        <Check size={16} />
+        Show on plan
+      </button>
+    </div>
+  )
+  if (pending)
+    return (
+      <div className="groupPreview routePreview">
+        {patterns}
+        <div className="autoSizing" role="status">
+          <strong>Finding shortest transition{progress ? ' · M' + progress.bank : '…'}</strong>
+          <progress
+            aria-label="Automatic transition search"
+            value={progress?.checking ?? 0}
+            max={automaticLimit}
+          />
+          {progress && (
+            <span>
+              Checking {length(progress.checking, units)} of {length(automaticLimit, units)}
+            </span>
+          )}
+        </div>
+        {actions}
+      </div>
+    )
   let index = 0
   return (
     <div className="groupPreview routePreview">
-      <div className="patterns">
-        {(['spiral', 'serpentine'] as const).map((p) => (
-          <button
-            key={p}
-            aria-pressed={pattern === p}
-            onClick={() => {
-              setPattern(p)
-              warn('')
-            }}
-          >
-            <svg
-              width="32"
-              height="28"
-              viewBox="0 0 32 28"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d={
-                  p === 'spiral'
-                    ? 'M2 2H30V26H2V12H20V16H7V21H25V7H2'
-                    : 'M2 2H27a3 3 0 0 1 0 6H5a3 3 0 0 0 0 6H27a3 3 0 0 1 0 6H5a3 3 0 0 0 0 6H30'
-                }
-              />
-            </svg>
-            {p === 'spiral' ? 'Spiral' : 'Serpentine'}
-          </button>
-        ))}
-      </div>
+      {patterns}
+      {error && (
+        <p role="alert" className="issue">
+          {error}
+        </p>
+      )}
+      {!!sizes?.length && (
+        <div className="autoSizing" role="status">
+          <strong>Automatic transitions</strong>
+          {sizes.map((s) => {
+            const bank = 'M' + (1 + plan.manifolds!.findIndex((m) => m.id === s.id))
+            return s.length === null ? (
+              <p key={s.id} className="issue">
+                {bank} · No fit through {length(automaticLimit, units)}. Move the manifold or split the
+                group.
+              </p>
+            ) : (
+              <div key={s.id}>
+                {bank} · {length(s.length, units)}
+                {s.length > preferredTransition &&
+                  ' · Above ' + length(preferredTransition, units) + ' preference'}
+              </div>
+            )
+          })}
+        </div>
+      )}
       <button className="optimizeButton" onClick={() => setOptimizing(true)}>
         <WandSparkles size={16} />
         Optimize routes
@@ -222,7 +298,10 @@ export function RoutePreview({
             .filter(Boolean)
             .join(' · ')}
           . Review the marked groups below.
-          {routes.some((r) => r.crowded && r.row.manifold?.feeds?.integrated) &&
+          {routes.some(
+            (r) =>
+              r.crowded && r.row.manifold?.feeds?.integrated && !automaticTransition(r.row.manifold),
+          ) &&
             ' To find the shortest transition, select the manifold in Piping and open Feed spacing & corridor.'}
         </p>
       )}
@@ -361,27 +440,7 @@ export function RoutePreview({
           Use Show on plan to save changes. Unlocked groups regenerate automatically.
         </p>
       )}
-      <div className="groupActions">
-        {plan.routing && !changed && (
-          <button onClick={() => apply({ ...plan, routing: undefined })}>
-            {plan.zones?.some((g) => g.lock) ? 'Hide routes' : 'Clear routes'}
-          </button>
-        )}
-        <button onClick={cancel}>Cancel</button>
-        <button
-          className="primary"
-          disabled={!loops.length && !changed}
-          onClick={() => {
-            let next = plan
-            for (const { row } of routes)
-              if (row.refreshed) next = withLock(next, row.group.id, row.refreshed)
-            apply({ ...next, routing: pattern })
-          }}
-        >
-          <Check size={16} />
-          Show on plan
-        </button>
-      </div>
+      {actions}
     </div>
   )
 }

@@ -777,7 +777,12 @@ function buildField(
   }
 }
 
-export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pattern): Route[] {
+export function generateRoutes(
+  schedule: Schedule,
+  zones: Room[],
+  preferred: Pattern,
+  reportGaps = true,
+): Route[] {
   let budget = 60000
   const routes: Route[] = schedule.groups.map((row) => {
     const issues = row.warning ? [row.warning] : []
@@ -798,7 +803,11 @@ export function generateRoutes(schedule: Schedule, zones: Room[], preferred: Pat
       if (!loops.length && row.count)
         issues.push('No passes fit. Review spacing, clearances or group width.')
       if (loops.length) {
-        if (regular && (row.reserved?.length || zones.some((z) => z.kind === 'keepout'))) {
+        if (
+          reportGaps &&
+          regular &&
+          (row.reserved?.length || zones.some((z) => z.kind === 'keepout'))
+        ) {
           const gaps = spacingGaps(
             [
               { ...row.group, kind: undefined },

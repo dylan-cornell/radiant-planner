@@ -1,9 +1,20 @@
-import { findTransition, type TransitionSearch, type TransitionMessage } from './transition.ts'
+import {
+  findTransition,
+  sizeTransitions,
+  type TransitionSearch,
+  type TransitionMessage,
+  type SizingMessage,
+} from './transition.ts'
+import type { Plan } from './model.ts'
 
-const send = (message: TransitionMessage) => self.postMessage(message)
-self.onmessage = ({ data }: MessageEvent<TransitionSearch>) => {
+const send = (message: TransitionMessage | SizingMessage) => self.postMessage(message)
+self.onmessage = ({ data }: MessageEvent<TransitionSearch | { plan: Plan }>) => {
   try {
-    send({ result: findTransition(data, (checking) => send({ checking })) })
+    if ('id' in data) {
+      send({ result: findTransition(data, (checking) => send({ checking })) })
+    } else {
+      send({ sizes: sizeTransitions(data.plan, (bank, checking) => send({ bank, checking })) })
+    }
   } catch (error) {
     send({ error: error instanceof Error ? error.message : 'Could not check transitions.' })
   }

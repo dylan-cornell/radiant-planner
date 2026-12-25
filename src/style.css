@@ -1787,6 +1787,24 @@ aside {
 .feedSettings p {
   margin-bottom: 10px;
 }
+.autoSizing {
+  margin: 10px 0;
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: #edf8f5;
+  color: #105f56;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.autoSizing progress {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  accent-color: #11766a;
+}
+.autoSizing p:last-child {
+  margin: 4px 0 0;
+}
 .transitionFinder {
   margin: 12px 0 16px;
   padding: 12px;
