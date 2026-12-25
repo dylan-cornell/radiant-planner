@@ -182,3 +182,82 @@ test('a shared manifold honors the override between groups in the draft and the 
   const changed = layout({ ...saved, manifolds: [{ ...m, feeds: { radius: 10 } }] })
   assert.ok(changed.routes.every((r) => r.feedConflict))
 })
+
+test('manual diagonal approval applies only to the chosen feed and survives save, reload and removal', () => {
+  const bank = { ...m, feeds: { ...m.feeds, integrated: true, automatic: false, transition: 48 } }
+  const aligned = {
+    points,
+    leads: [
+      [p(60, 20), p(20, 20), points[0]],
+      [points[1], p(100, 20), p(60, 20)],
+    ],
+  }
+  const project = {
+    ...plan,
+    manifolds: [bank],
+    zones: [{ ...group, lock: { ...lock, runs: [aligned] } }],
+  }
+  const { routes, route } = layout(project)
+  const base = startDraft(routes, route)
+  const diagonal = {
+    ...aligned,
+    leads: [
+      [p(60, 20), p(21, 20), points[0]],
+      [points[1], p(99, 20), p(60, 20)],
+    ],
+  }
+  for (const [approval, expected] of [
+    [undefined, [1, 2]],
+    ['supply', [2]],
+    ['return', [1]],
+    ['both', []],
+  ]) {
+    const draft = setPath(base, route, 0, { ...diagonal, diagonalOverride: approval })
+    const issues = []
+    const result = reviewDraft(project, routes, base, draft, route, issues)
+    assert.deepEqual(
+      issues.map((i) => i.first.part),
+      expected,
+    )
+    assert.equal(!!result.error, !!expected.length)
+  }
+  const allowed = {
+    ...diagonal,
+    leads: [aligned.leads[0], diagonal.leads[1]],
+    diagonalOverride: 'return',
+  }
+  const draft = setPath(base, route, 0, allowed)
+  const result = reviewDraft(project, routes, base, draft, route)
+  assert.equal(result.error, '')
+  const saved = readPlan(JSON.parse(JSON.stringify(saveDraft(project, base, draft, route, 0, false))))
+  const after = layout(saved)
+  assert.deepEqual(snapshot(after.route).runs[0], allowed)
+  assert.equal(after.route.loops[0].total, result.loops[0].total)
+  assert.ok(!after.route.crowded)
+  const set = drawingSet(saved, after.sc, after.routes, 'ft')
+  assert.ok(set.warnings.some((s) => s.includes('Diagonal override on P1 return')))
+  assert.equal(set.job.runs[0].status, 'Diagonal override (return)')
+  const restored = startDraft(after.routes, after.route)
+  const strict = setPath(restored, after.route, 0, { ...allowed, diagonalOverride: undefined })
+  assert.match(reviewDraft(saved, after.routes, restored, strict, after.route).error, /diagonal/)
+})
+
+test('manual diagonal approval leaves spacing, crossing, and lock validation intact', () => {
+  const bank = { ...m, feeds: { ...m.feeds, integrated: true, transition: 30 } }
+  const feed = { spacing: 8, leads: [[p(60, 20), p(65, 100)]], diagonalOverride: 'supply' }
+  assert.equal(checkFeeds(bank, [feed]).problem, '')
+  for (const dx of [1, 5]) {
+    const neighbor = { ...feed, leads: [feed.leads[0].map((q) => p(q.x + dx, q.y))] }
+    const details = []
+    assert.match(checkFeeds(bank, [feed, neighbor], details).problem, /too close/)
+    assert.ok(details.some((d) => d.kind === (dx === 1 ? 'circle' : 'grid')))
+    assert.ok(!details.some((d) => d.kind === 'diagonal'))
+  }
+  const { route } = layout(plan)
+  const marked = { ...crossing, diagonalOverride: 'both' }
+  assert.match(review(plan, [route], route, { ...lock, runs: [marked] }).error, /cross or overlap/)
+  for (const diagonalOverride of [true, 0, 1, null, {}, ['return'], 'all', '']) {
+    assert.ok(!validLock({ ...lock, runs: [{ ...run, diagonalOverride }] }))
+  }
+  assert.ok(!validLock({ ...lock, manifold: undefined, ports: [0], runs: [{ ...marked, leads: [] }] }))
+})

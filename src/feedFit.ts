@@ -103,7 +103,13 @@ export function fitFeeds(
       if (geometry.error) continue
       const leads = j ? [[], geometry.trace] : [geometry.trace]
       const curves = j ? [{ controls: [] }, geometry] : [geometry]
-      const loop = { leads, curves, spacing: lock.spacing, connectionOverride: run.connectionOverride }
+      const loop = {
+        leads,
+        curves,
+        spacing: lock.spacing,
+        connectionOverride: run.connectionOverride,
+        diagonalOverride: run.diagonalOverride,
+      }
       if (!checkFeeds(m, [...neighbors, loop]).conflicts.has(geometry.trace)) variants.push(points)
       if (variants.length === 8) break
     }

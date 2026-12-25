@@ -5,6 +5,7 @@ import {
   outgoing,
   connectionConflict,
   type Outgoing,
+  type DiagonalOverride,
 } from './feeds.ts'
 import { leadGeometry, leadTurn, type LeadGeometry } from './leadBends.ts'
 import { wallProblem, floorBands, routingGroup } from './setbacks.ts'
@@ -323,6 +324,7 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
       ...loop(points, fixed, i, () => undefined, curves?.map((c) => c.trace) ?? paths, curves),
       toPort: lock.runs[i].toPort,
       connectionOverride: lock.runs[i].connectionOverride,
+      diagonalOverride: lock.runs[i].diagonalOverride,
       pattern: lock.runs[i].pattern ?? lock.pattern,
       band: lock.divisions?.[i],
     }
@@ -332,6 +334,7 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
 export type Loop = ReturnType<typeof loop> & {
   toPort?: boolean
   connectionOverride?: number
+  diagonalOverride?: DiagonalOverride
   pickups?: number
   pattern?: Pattern
   band?: Band
@@ -903,6 +906,21 @@ export function generateRoutes(
       }
   }
   for (const r of routes) {
+    const diagonals = r.loops
+      .filter((l) => l.diagonalOverride)
+      .map(
+        (l) =>
+          'P' +
+          l.port +
+          ' ' +
+          (l.diagonalOverride === 'both' ? 'supply and return' : l.diagonalOverride),
+      )
+    if (diagonals.length)
+      r.issues.push(
+        'Diagonal override on ' +
+          diagonals.join(', ') +
+          '. Check feed paths beyond the transition before installation.',
+      )
     const overrides = r.loops.filter((l) => l.connectionOverride).map((l) => l.port)
     if (overrides.length)
       r.issues.push(

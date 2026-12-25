@@ -7,6 +7,7 @@ import {
   connectionConflict,
   type Outgoing,
   type FeedIssue,
+  type DiagonalOverride,
 } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
@@ -20,6 +21,7 @@ import { crossesFloor, floorProblem, pathProblem } from './crossings.ts'
 export type RunPath = {
   toPort?: boolean
   connectionOverride?: number
+  diagonalOverride?: DiagonalOverride
   pattern?: Pattern
   points: Point[]
   leads: LeadPoint[][]
@@ -41,13 +43,16 @@ export function snapshot(route: Route): RouteLock {
     spacing: route.row.group.lock?.spacing ?? route.row.pex.spacing,
     manifold: route.row.manifold?.id,
     ports: route.loops.map((l) => l.port ?? 0),
-    runs: route.loops.map(({ points, leads, curves, pattern, toPort, connectionOverride }) => ({
-      points,
-      leads: curves?.map((c) => c.controls) ?? leads,
-      ...(pattern && pattern !== route.pattern ? { pattern } : {}),
-      ...(toPort ? { toPort } : {}),
-      ...(connectionOverride ? { connectionOverride } : {}),
-    })),
+    runs: route.loops.map(
+      ({ points, leads, curves, pattern, toPort, connectionOverride, diagonalOverride }) => ({
+        points,
+        leads: curves?.map((c) => c.controls) ?? leads,
+        ...(pattern && pattern !== route.pattern ? { pattern } : {}),
+        ...(toPort ? { toPort } : {}),
+        ...(connectionOverride ? { connectionOverride } : {}),
+        ...(diagonalOverride ? { diagonalOverride } : {}),
+      }),
+    ),
   }
 }
 
@@ -118,6 +123,10 @@ export function validLock(lock: RouteLock) {
     (r) =>
       r &&
       (r.toPort === undefined || (r.toPort === true && !!lock.manifold && !lock.divisions)) &&
+      (r.diagonalOverride === undefined ||
+        (!!lock.manifold &&
+          !lock.divisions &&
+          ['supply', 'return', 'both'].includes(r.diagonalOverride))) &&
       (r.connectionOverride === undefined ||
         (!!lock.manifold &&
           !lock.divisions &&

@@ -4,6 +4,12 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
+**v1.4.6 · Allow a manual diagonal beyond the transition**
+
+In **Routes → Edit**, choose **Override supply** or **Override return** on the **Diagonal beyond transition** warning. You can also select either or both feeds under **Allow diagonals beyond transition**. This permits diagonal segments on the selected feeds of this loop. It keeps the drawn path, transition length and other routing checks unchanged.
+
+Use **Lock edits** or **Keep & lock group**, then **Show on plan**. The project saves the override and the reports flag it for review. To restore the grid direction check, clear the corresponding checkbox and adjust the path if needed. **Undo edit** and **Redo edit** work with both controls.
+
 **v1.4.5 · Save a loop while other feeds need work**
 
 In **Routes → Edit**, use **Lock edits** to keep the selected loop and your changes while unrelated, unlocked feeds still need attention. The planner checks the selected loop, all changed loops, both sides of a port swap and existing locks against neighboring feeds. Unresolved conflicts stay visible in Routes and on the plan. **Keep & lock group** still requires the whole group to pass.

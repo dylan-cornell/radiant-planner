@@ -440,20 +440,34 @@ dialog.generateDialog:has(.loopEditor) {
   margin: 6px 0 8px;
 }
 .circleOverride {
-  display: grid;
   grid-template-columns: 1fr auto;
+}
+.diagonalOverride {
+  margin-top: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+.diagonalOverride strong {
+  grid-column: 1/-1;
+  padding-top: 6px;
+  font-size: 13px;
+}
+.circleOverride,
+.diagonalOverride {
+  display: grid;
   align-items: center;
   padding: 3px 9px 9px;
   background: #f5f7fa;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.circleOverride:has(input:checked) {
+.circleOverride:has(input:checked),
+.diagonalOverride:has(input:checked) {
   background: #fff5e6;
   border-color: #f0ba80;
   color: #8b400f;
 }
-.circleOverride label {
+.circleOverride label,
+.diagonalOverride label {
   display: flex;
   gap: 7px;
   align-items: center;
@@ -461,7 +475,8 @@ dialog.generateDialog:has(.loopEditor) {
   min-height: 40px;
   cursor: pointer;
 }
-.circleOverride input {
+.circleOverride input,
+.diagonalOverride input {
   width: 18px;
   height: 18px;
   margin: 0;
@@ -472,7 +487,8 @@ dialog.generateDialog:has(.loopEditor) {
   padding: 0 3px;
   gap: 4px;
 }
-.circleOverride small {
+.circleOverride small,
+.diagonalOverride small {
   grid-column: 1/-1;
   font-size: 12px;
   line-height: 1.4;
@@ -578,6 +594,9 @@ dialog.generateDialog:has(.loopEditor) {
 .gapActions:last-child .fitFeeds {
   background: #116e65;
   color: white;
+}
+.gapActions:last-child .allowDiagonal {
+  border: 1px solid #dd9d61;
 }
 .feedGap small {
   display: block;

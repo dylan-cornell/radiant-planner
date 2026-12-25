@@ -131,6 +131,7 @@ export function takeoff(
           route.feedConflict ? 'Feed conflict' : '',
           route.crowded ? 'Feed spacing' : '',
           l.connectionOverride ? 'Connection override' : '',
+          l.diagonalOverride ? 'Diagonal override (' + l.diagonalOverride + ')' : '',
         ]
           .filter(Boolean)
           .join(' · ') || (issues.length ? 'Review' : 'Connected')

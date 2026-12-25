@@ -107,9 +107,16 @@ export function crowded(m: Manifold | undefined, paths: Point[][]) {
   return false
 }
 
+export type FeedSide = 'supply' | 'return'
+export type DiagonalOverride = FeedSide | 'both'
+export function allowsDiagonal(value: DiagonalOverride | undefined, side: FeedSide) {
+  return value === 'both' || value === side
+}
+
 type FeedLoop = {
   port?: number
   connectionOverride?: number
+  diagonalOverride?: DiagonalOverride
   spacing: number
   leads: Point[][]
   curves?: { controls: Point[] }[]
@@ -222,7 +229,9 @@ export function checkFeeds(
         }
         const grid = m.feeds?.integrated ? gridPart(path) : []
         const pitch = gridPitch(m, l.spacing)
-        if (included && grid.length) {
+        // A manual exception changes direction only. Keep the complete
+        // geometry for the spacing comparisons below, including bends.
+        if (included && grid.length && !allowsDiagonal(l.diagonalOverride, j ? 'return' : 'supply')) {
           const straight = l.curves ? gridPart(l.curves[j].controls) : grid
           const slant = straight.find(
             ([a, b]) => Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 1e-6,

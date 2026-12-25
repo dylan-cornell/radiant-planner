@@ -25,7 +25,13 @@ import { useEditView } from './useEditView.ts'
 import { EditManifold } from './EditManifold.tsx'
 import { CornerTools } from './CornerTools.tsx'
 import { leadPath } from './leadBends.ts'
-import { connectionRadius, type FeedEnd, type FeedIssue } from './feeds.ts'
+import {
+  allowsDiagonal,
+  connectionRadius,
+  type FeedEnd,
+  type FeedIssue,
+  type FeedSide,
+} from './feeds.ts'
 import { prioritizeFeeds, fitFeeds } from './feedFit.ts'
 import { connectPort, defaultPitch, portPoint, numberedPort, manifoldCorners } from './ports.ts'
 import './loopEditor.css'
@@ -158,8 +164,18 @@ export function LoopEditor({
   const related = endsInIssue.some((e) => e.port === port)
   const canEdit = (end: FeedEnd) => bank.get(end.port)?.reserved === false
   const partialOnly = !!error && !editError
-  const hasOverrides =
+  const circleOverrides =
     m && preview.some((r) => r.row.manifold?.id === m.id && r.loops.some((l) => l.connectionOverride))
+  const diagonalOverrides =
+    m && preview.some((r) => r.row.manifold?.id === m.id && r.loops.some((l) => l.diagonalOverride))
+  const overrideNotice = [
+    circleOverrides && 'Connection override active. Check the marked takeoffs at the manifold.',
+    diagonalOverrides && 'Diagonal override active. Check feed paths beyond the transition.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const flaggedSide =
+    related && issue?.kind === 'diagonal' ? (issue.first.part === 1 ? 'supply' : 'return') : undefined
   const geometry = edited?.curves?.[part - 1]
   const turns = geometry?.arcs
   const path = pathOf(run, part)
@@ -353,6 +369,17 @@ export function LoopEditor({
     if (!m) return
     record(run)
     setRun(connectPort(run, m, port, !run.toPort))
+  }
+  function toggleDiagonal(side: FeedSide) {
+    const other = side === 'supply' ? 'return' : 'supply'
+    const keepOther = allowsDiagonal(run.diagonalOverride, other)
+    const enabled = !allowsDiagonal(run.diagonalOverride, side)
+    record(run)
+    setRun({
+      ...run,
+      diagonalOverride: enabled ? (keepOther ? 'both' : side) : keepOther ? other : undefined,
+    })
+    setSelectedIssue(undefined)
   }
   function addPoint() {
     const at = active < 1 ? 1 : active + 1
@@ -682,6 +709,27 @@ export function LoopEditor({
               </small>
             </div>
           )}
+          {m && (m.feeds?.integrated || run.diagonalOverride) && (
+            <div
+              className="diagonalOverride"
+              role="group"
+              aria-label="Allow diagonals beyond transition"
+            >
+              <strong>Allow diagonals beyond transition</strong>
+              {(['supply', 'return'] as const).map((side) => (
+                <label key={side}>
+                  <input
+                    type="checkbox"
+                    aria-label={'Allow ' + side + ' diagonals beyond transition'}
+                    checked={allowsDiagonal(run.diagonalOverride, side)}
+                    onChange={() => toggleDiagonal(side)}
+                  />
+                  {side === 'supply' ? 'Supply' : 'Return'}
+                </label>
+              ))}
+              <small>Applies to this loop. Other checks stay on.</small>
+            </div>
+          )}
           <p>
             {m && 'Tap a numbered port or drag a connection to it. Occupied ports swap both loops. '}
             {part
@@ -887,6 +935,11 @@ export function LoopEditor({
                     <LocateFixed size={15} />
                     Zoom to gap
                   </button>
+                  {flaggedSide && (
+                    <button className="allowDiagonal" onClick={() => toggleDiagonal(flaggedSide)}>
+                      Override {flaggedSide}
+                    </button>
+                  )}
                   <button onClick={repair} className="fitFeeds" disabled={failedFit}>
                     Fit feeds · P{port}
                   </button>
@@ -894,18 +947,16 @@ export function LoopEditor({
               )}
             </div>
           ) : (
-            <p role="status" className={error || hasOverrides ? 'issue' : 'editOk'}>
+            <p role="status" className={error || overrideNotice ? 'issue' : 'editOk'}>
               {partialOnly
                 ? 'You can lock your edits. Other feeds need review. ' + error
                 : editError ||
                   error ||
-                  (hasOverrides ? (
-                    'Connection override active. Check the marked takeoffs at the manifold.'
-                  ) : (
+                  overrideNotice || (
                     <>
                       <Check size={16} /> No crossings detected. Check spacing and feed bends.
                     </>
-                  ))}
+                  )}
             </p>
           )}
         </div>
