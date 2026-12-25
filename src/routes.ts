@@ -1,4 +1,11 @@
-import { checkFeeds, crowdMessage, inCorridor } from './feeds.ts'
+import {
+  checkFeeds,
+  crowdMessage,
+  inCorridor,
+  outgoing,
+  connectionConflict,
+  type Outgoing,
+} from './feeds.ts'
 import { leadGeometry, leadTurn, type LeadGeometry } from './leadBends.ts'
 import { wallProblem, floorBands, routingGroup } from './setbacks.ts'
 import { balanceRows } from './balance.ts'
@@ -315,6 +322,7 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
     return {
       ...loop(points, fixed, i, () => undefined, curves?.map((c) => c.trace) ?? paths, curves),
       toPort: lock.runs[i].toPort,
+      connectionOverride: lock.runs[i].connectionOverride,
       pattern: lock.runs[i].pattern ?? lock.pattern,
       band: lock.divisions?.[i],
     }
@@ -323,6 +331,7 @@ export function lockedLoops(row: CircuitPlan, lock: RouteLock) {
 
 export type Loop = ReturnType<typeof loop> & {
   toPort?: boolean
+  connectionOverride?: number
   pickups?: number
   pattern?: Pattern
   band?: Band
@@ -862,19 +871,19 @@ export function generateRoutes(
   }
   // An automatic layout remains editable when its feeds need separating.
   // Check again after changes to adjacent groups or remote manifolds.
-  const feeds: { route: Route; path: Point[] }[] = []
+  const feeds: { route: Route; feed: Outgoing }[] = []
   for (const route of routes) {
     for (const loop of route.loops) {
-      for (const [i, lead] of loop.leads.entries()) {
-        const path = i ? lead.slice().reverse() : lead
+      for (const i of loop.leads.keys()) {
+        const feed = outgoing(route.row.manifold, loop, i)
         for (const existing of feeds) {
           if (existing.route.feedConflict && route.feedConflict) continue
-          if (feedConflict(path, existing.path)) {
+          if (connectionConflict(feed, existing.feed)) {
             existing.route.feedConflict = true
             route.feedConflict = true
           }
         }
-        feeds.push({ route, path })
+        feeds.push({ route, feed })
       }
     }
   }
@@ -894,6 +903,14 @@ export function generateRoutes(
       }
   }
   for (const r of routes) {
+    const overrides = r.loops.filter((l) => l.connectionOverride).map((l) => l.port)
+    if (overrides.length)
+      r.issues.push(
+        'Connection override on ' +
+          (overrides.length === 1 ? 'port ' : 'ports ') +
+          overrides.join(', ') +
+          '. Verify feed separation at the manifold before installation.',
+      )
     if (r.feedConflict)
       r.issues.push('Feeds cross or overlap. Adjust the feed points or split the group.')
     else if (r.loops.some((l) => l.shared)) r.issues.push('Check separation along shared feed paths.')

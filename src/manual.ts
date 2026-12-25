@@ -1,6 +1,6 @@
 import { loopLabel, portPoint } from './ports.ts'
 import { leadTurn, removeBendTail, validRadius, type LeadPoint } from './leadBends.ts'
-import { checkFeeds, inCorridor } from './feeds.ts'
+import { checkFeeds, inCorridor, outgoing, connectionConflict, type Outgoing } from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
 import { lockedLoops } from './routes.ts'
@@ -8,9 +8,15 @@ import type { Pattern, Plan, Point, Room } from './model.ts'
 import type { Loop, Route } from './routes.ts'
 import { pathInside, requiresContact } from './connections.ts'
 import { connectionRegion } from './geometry.ts'
-import { crossesFloor, feedConflict, floorProblem, pathProblem } from './crossings.ts'
+import { crossesFloor, floorProblem, pathProblem } from './crossings.ts'
 
-export type RunPath = { toPort?: boolean; pattern?: Pattern; points: Point[]; leads: LeadPoint[][] }
+export type RunPath = {
+  toPort?: boolean
+  connectionOverride?: number
+  pattern?: Pattern
+  points: Point[]
+  leads: LeadPoint[][]
+}
 export type RouteLock = {
   divisions?: import('./corridor.ts').Band[]
   pattern: Pattern
@@ -28,11 +34,12 @@ export function snapshot(route: Route): RouteLock {
     spacing: route.row.group.lock?.spacing ?? route.row.pex.spacing,
     manifold: route.row.manifold?.id,
     ports: route.loops.map((l) => l.port ?? 0),
-    runs: route.loops.map(({ points, leads, curves, pattern, toPort }) => ({
+    runs: route.loops.map(({ points, leads, curves, pattern, toPort, connectionOverride }) => ({
       points,
       leads: curves?.map((c) => c.controls) ?? leads,
       ...(pattern && pattern !== route.pattern ? { pattern } : {}),
       ...(toPort ? { toPort } : {}),
+      ...(connectionOverride ? { connectionOverride } : {}),
     })),
   }
 }
@@ -104,6 +111,12 @@ export function validLock(lock: RouteLock) {
     (r) =>
       r &&
       (r.toPort === undefined || (r.toPort === true && !!lock.manifold && !lock.divisions)) &&
+      (r.connectionOverride === undefined ||
+        (!!lock.manifold &&
+          !lock.divisions &&
+          Number.isFinite(r.connectionOverride) &&
+          r.connectionOverride > 0 &&
+          r.connectionOverride <= 120)) &&
       (r.pattern === undefined || r.pattern === 'serpentine' || r.pattern === 'spiral') &&
       path(r.points) &&
       Array.isArray(r.leads) &&
@@ -203,7 +216,7 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
   const zones = [...(plan.zones ?? []), ...reserved(plan)]
   const local = pathInside(connectionRegion([group], zones, 0).free)
   const feeds = requiresContact(plan) ? local : pathInside(connectionRegion(plan.rooms, zones, 0).free)
-  const previous: Point[][] = []
+  const previous: Outgoing[] = []
   for (const [i, l] of loops.entries()) {
     const issue = floorProblem(loops, i)
     if (issue) return issue
@@ -214,7 +227,8 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
       )
     for (const [j, path] of l.leads.entries()) {
       const terminal = j ? l.end : l.start
-      const outward = j ? path.slice().reverse() : path
+      const feed = outgoing(m, l, j)
+      const outward = feed.path
       if (!m) return 'The locked manifold was removed.'
       const target = l.toPort ? portPoint(m, lock.ports[i]) : m
       if (distance(outward[0], target) > 1e-6)
@@ -230,9 +244,9 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
           (plan.boiler ? ' Check boiler lines.' : '')
         )
       if (crossesFloor(path, terminal, loops)) return 'A feed crosses a floor run.'
-      if (previous.some((p) => feedConflict(p, outward)))
-        return 'Two feeds cross or overlap away from the manifold.'
-      previous.push(outward)
+      if (previous.some((p) => connectionConflict(p, feed)))
+        return 'Two feeds cross or overlap. Adjust the leads or review the connection circle.'
+      previous.push(feed)
     }
   }
   return ''
@@ -269,18 +283,21 @@ export function review(plan: Plan, routes: Route[], route: Route, lock: RouteLoc
     .flatMap((r) => r.loops)
   const check = checkFeeds(row.manifold, [...loops, ...nearby])
   if (check.problem) return { error: check.problem, loops }
-  const others = routes.filter((r) => r !== route).flatMap((r) => r.loops)
-  const feeds = loops.flatMap((l) => l.leads.map((p, i) => (i ? p.slice().reverse() : p)))
-  for (const l of others) {
-    if (
-      l.leads.some(
-        (path, j) =>
+  const otherRoutes = routes.filter((r) => r !== route)
+  const feeds = loops.flatMap((l) => l.leads.map((_, i) => outgoing(row.manifold, l, i)))
+  for (const other of otherRoutes) {
+    for (const l of other.loops) {
+      for (const [j, path] of l.leads.entries()) {
+        const feed = outgoing(other.row.manifold, l, j)
+        if (
           crossesFloor(path, j ? l.end : l.start, loops) ||
-          feeds.some((p) => feedConflict(p, j ? path.slice().reverse() : path)),
-      )
-    )
-      return { error: 'This layout conflicts with a feed in another group.', loops }
+          feeds.some((p) => connectionConflict(p, feed))
+        )
+          return { error: 'This layout conflicts with a feed in another group.', loops }
+      }
+    }
   }
+  const others = otherRoutes.flatMap((r) => r.loops)
   if (loops.some((l) => l.leads.some((path, j) => crossesFloor(path, j ? l.end : l.start, others))))
     return { error: 'A feed crosses another group’s floor run.', loops }
   const label = (i: number) => {

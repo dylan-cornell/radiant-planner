@@ -25,6 +25,7 @@ import { useEditView } from './useEditView.ts'
 import { EditManifold } from './EditManifold.tsx'
 import { CornerTools } from './CornerTools.tsx'
 import { leadPath } from './leadBends.ts'
+import { connectionRadius } from './feeds.ts'
 import { connectPort, defaultPitch, portPoint, numberedPort, manifoldCorners } from './ports.ts'
 import './loopEditor.css'
 
@@ -101,6 +102,8 @@ export function LoopEditor({
     [selection, select] = useState(0)
   const [expanded, expand] = useState(false)
   const m = row.manifold
+  const radius = m ? connectionRadius(m) : 0
+  const circle = Math.min(radius, run.connectionOverride ?? radius)
   const port = lock.ports[index]
   const refName = 'M' + ((plan.manifolds?.findIndex((item) => item.id === m?.id) ?? -1) + 1)
   const pitch = m?.portPitch ?? defaultPitch
@@ -117,6 +120,8 @@ export function LoopEditor({
   )
   const saveEdits = (partial: boolean) => save(saveDraft(plan, original, draft, route, index, partial))
   const edited = loops[index]
+  const hasOverrides =
+    m && preview.some((r) => r.row.manifold?.id === m.id && r.loops.some((l) => l.connectionOverride))
   const geometry = edited?.curves?.[part - 1]
   const turns = geometry?.arcs
   const path = pathOf(run, part)
@@ -365,6 +370,19 @@ export function LoopEditor({
           <g transform={'scale(' + r / 14 + ')'}>
             <BoilerLayer mains={mains} c={{ x: 0, y: 0, s: 14 / r }} compact />
           </g>
+          {m && circle > 0 && (
+            <circle
+              data-connection-circle=""
+              cx={m.x}
+              cy={m.y}
+              r={circle}
+              pointerEvents="none"
+              fill={run.connectionOverride ? '#ffab2630' : '#ed58270c'}
+              stroke="#c5571c"
+              strokeWidth={r * 0.2}
+              strokeDasharray={r * 0.8 + ' ' + r * 0.5}
+            />
+          )}
           <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={r * 0.31}>
             {preview
               .flatMap((r) =>
@@ -541,6 +559,38 @@ export function LoopEditor({
               </select>
             </label>
           )}
+          {m && (circle > 0 || !!run.connectionOverride) && (
+            <div className="circleOverride">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!run.connectionOverride}
+                  onChange={(e) => {
+                    record(run)
+                    setRun({ ...run, connectionOverride: e.target.checked ? radius : undefined })
+                  }}
+                />
+                Override inside circle
+              </label>
+              <button
+                aria-label="Zoom to connection circle"
+                title="Zoom to connection circle"
+                onClick={() =>
+                  map.fit([
+                    { x: m.x - circle, y: m.y - circle },
+                    { x: m.x + circle, y: m.y + circle },
+                  ])
+                }
+              >
+                <LocateFixed size={15} />
+                {digits(circle)}
+              </button>
+              <small>
+                Inside the dashed circle, this loop can leave the grid and cross other {refName} feeds.
+                Verify separation on site.
+              </small>
+            </div>
+          )}
           <p>
             {m && 'Tap a numbered port or drag a connection to it. Occupied ports swap both loops. '}
             {part
@@ -705,12 +755,15 @@ export function LoopEditor({
               <strong>{edited && isFinite(edited.minRadius) ? digits(edited.minRadius) : '–'}</strong>
             </span>
           </div>
-          <p role="status" className={error ? 'issue' : 'editOk'}>
-            {error || (
-              <>
-                <Check size={16} /> No crossings detected. Check spacing and feed bends.
-              </>
-            )}
+          <p role="status" className={error || hasOverrides ? 'issue' : 'editOk'}>
+            {error ||
+              (hasOverrides ? (
+                'Connection override active. Check the marked takeoffs at the manifold.'
+              ) : (
+                <>
+                  <Check size={16} /> No crossings detected. Check spacing and feed bends.
+                </>
+              ))}
           </p>
         </div>
         <div className="groupActions">

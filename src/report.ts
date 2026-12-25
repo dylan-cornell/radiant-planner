@@ -130,6 +130,7 @@ export function takeoff(
           l.tight ? 'Tight bend' : '',
           route.feedConflict ? 'Feed conflict' : '',
           route.crowded ? 'Feed spacing' : '',
+          l.connectionOverride ? 'Connection override' : '',
         ]
           .filter(Boolean)
           .join(' · ') || (issues.length ? 'Review' : 'Connected')

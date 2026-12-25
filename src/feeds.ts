@@ -1,6 +1,6 @@
 import type { Point } from './model.ts'
 import type { Manifold } from './piping.ts'
-import { intersects } from './crossings.ts'
+import { intersects, outsideCircle, feedConflict } from './crossings.ts'
 
 export type FeedRules = {
   integrated?: boolean
@@ -54,34 +54,24 @@ export const innerPitch = (m: Manifold) => m.feeds?.spacing || (m.feeds?.integra
 export const gridPitch = (m: Manifold, spacing: number) => m.feeds?.outerSpacing ?? spacing
 
 type Segment = [Point, Point]
-// Clip each straight leg against the manifold's connection circle, including
-// segments which enter and leave the circle between two exterior vertices.
 function outside(path: Point[], m: Manifold) {
-  const radius = connectionRadius(m)
-  const result: Segment[] = []
-  for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1],
-      b = path[i],
-      x = b.x - a.x,
-      y = b.y - a.y
-    const sq = x * x + y * y
-    if (!sq) continue
-    const at = (t: number) => ({ x: a.x + t * x, y: a.y + t * y })
-    const mid = ((m.x - a.x) * x + (m.y - a.y) * y) / sq
-    const p = at(mid)
-    const delta = radius ** 2 - (p.x - m.x) ** 2 - (p.y - m.y) ** 2
-    if (delta <= 0) {
-      result.push([a, b])
-      continue
-    }
-    const h = Math.sqrt(delta / sq)
-    const near = mid - h,
-      far = mid + h
-    if (near > 0) result.push([a, near >= 1 ? b : at(near)])
-    if (far < 1) result.push([far <= 0 ? a : at(far), b])
-  }
-  return result
+  return outsideCircle(path, m, connectionRadius(m))
 }
+
+// An override is local to one manual loop. Remember the approved radius
+// so resizing the automatic transition can never enlarge that permission.
+export function outgoing(m: Manifold | undefined, loop: FeedLoop, index: number) {
+  const path = loop.leads[index]
+  return { path: index ? path.slice().reverse() : path, m, override: loop.connectionOverride ?? 0 }
+}
+export type Outgoing = ReturnType<typeof outgoing>
+export function connectionConflict(a: Outgoing, b: Outgoing) {
+  const m = a.m
+  const radius =
+    m && m.id === b.m?.id && Math.min(connectionRadius(m), Math.max(a.override, b.override))
+  return feedConflict(a.path, b.path, m && radius ? { center: m, radius } : undefined)
+}
+
 function distance(a: Point, b: Point, p: Point) {
   const x = b.x - a.x,
     y = b.y - a.y
@@ -113,7 +103,12 @@ export function crowded(m: Manifold | undefined, paths: Point[][]) {
   return false
 }
 
-type FeedLoop = { spacing: number; leads: Point[][]; curves?: { controls: Point[] }[] }
+type FeedLoop = {
+  connectionOverride?: number
+  spacing: number
+  leads: Point[][]
+  curves?: { controls: Point[] }[]
+}
 
 // Measure from each lead's own manifold end, including bends. The first
 // segment beyond the transition often straddles the cutoff.
@@ -149,10 +144,16 @@ export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[]) {
       for (const [j, path] of l.leads.entries()) {
         const outward = (p: Point[]) => (j ? p.slice().reverse() : p)
         const inside = outside(path, m)
-        const grid = m.feeds?.integrated ? after(outward(path), limit) : []
+        const gridPart = (points: Point[]) => {
+          const legs = after(outward(points), limit)
+          if (!l.connectionOverride) return legs
+          const radius = Math.min(l.connectionOverride, connectionRadius(m))
+          return legs.flatMap((leg) => outsideCircle(leg, m, radius))
+        }
+        const grid = m.feeds?.integrated ? gridPart(path) : []
         const pitch = gridPitch(m, l.spacing)
         if (grid.length) {
-          const straight = l.curves ? after(outward(l.curves[j].controls), limit) : grid
+          const straight = l.curves ? gridPart(l.curves[j].controls) : grid
           if (straight.some(([a, b]) => Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 1e-6)) {
             diagonal = true
             conflicts.add(path)

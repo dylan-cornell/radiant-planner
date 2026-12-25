@@ -64,18 +64,53 @@ export function crossesFloor(path: Point[], terminal: Point, floors: Floor[]) {
   return false
 }
 
+// Clip each straight leg against the manifold's connection circle, including
+// segments which enter and leave the circle between two exterior vertices.
+export function outsideCircle(path: Point[], m: Point, radius: number) {
+  const result: Edge[] = []
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1],
+      b = path[i],
+      x = b.x - a.x,
+      y = b.y - a.y
+    const sq = x * x + y * y
+    if (!sq) continue
+    const at = (t: number) => ({ x: a.x + t * x, y: a.y + t * y })
+    const mid = ((m.x - a.x) * x + (m.y - a.y) * y) / sq
+    const p = at(mid)
+    const delta = radius ** 2 - (p.x - m.x) ** 2 - (p.y - m.y) ** 2
+    if (delta <= 0) {
+      result.push([a, b])
+      continue
+    }
+    const h = Math.sqrt(delta / sq)
+    const near = mid - h,
+      far = mid + h
+    if (near > 0) result.push([a, near >= 1 ? b : at(near)])
+    if (far < 1) result.push([far <= 0 ? a : at(far), b])
+  }
+  return result
+}
 // Feeds run outward for this comparison. Only the common manifold
 // point can coincide, and neither feed may retrace the other one.
-export function feedConflict(first: Point[], second: Point[]) {
+export function feedConflict(
+  first: Point[],
+  second: Point[],
+  circle?: { center: Point; radius: number },
+) {
   for (let i = 1; i < first.length; i++) {
     const a = first[i - 1],
       b = first[i]
     for (let j = 1; j < second.length; j++) {
       const c = second[j - 1],
         d = second[j]
-      if (i === 1 && j === 1 && Math.hypot(a.x - c.x, a.y - c.y) < 1e-6) {
-        if (intersects(a, b, a, d, a)) return true
-      } else if (intersects(a, b, c, d)) return true
+      const shared = i === 1 && j === 1 && Math.hypot(a.x - c.x, a.y - c.y) < 1e-6
+      if (!(shared ? intersects(a, b, a, d, a) : intersects(a, b, c, d))) continue
+      if (!circle) return true
+      // Keep the boundary checked. Clipping one leg suffices, including
+      // collinear overlaps and crossings between two exterior vertices.
+      const exterior = outsideCircle([a, b], circle.center, Math.max(0, circle.radius - 1e-6))
+      if (exterior.some(([p, q]) => intersects(p, q, c, d))) return true
     }
   }
   return false

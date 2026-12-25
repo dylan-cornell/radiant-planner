@@ -4,6 +4,14 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
+**v1.4.3 · Manual connections at the manifold**
+
+Open **Routes → Edit** beside a loop. Select **Supply** or **Return** and tap the radius beside **Override inside circle** to zoom to the dashed connection circle. If the two-dimensional drawing shows takeoffs crossing or overlapping at different elevations, enable the override on the affected loop. Both leads may cross other feeds on that same manifold inside the circle. Verify their actual separation and bend clearances on site.
+
+The override is off by default. It permits departures from the feed grid inside the circle. The boundary and exterior stay checked, as do floor crossings, other manifolds, keep-outs, wall clearances, port connections, self-crossings, configured bend limits and loop lengths. The approved radius can shrink with the current connection circle but cannot automatically expand past the size you approved. Set a positive **Connection radius** in **Piping → Feed spacing & corridor** to enable the control.
+
+Choose **Keep & lock group** and **Show on plan** to save. The route, installation and material reports flag the override for review. To remove it, clear the checkbox and correct any remaining conflicts before saving again. **Undo edit** and **Redo edit** also work with the checkbox.
+
 **v1.4.2 · Automatic manifold transitions**
 
 Choose **Routes** and select a pattern. New manifolds start with integrated feeds, automatic transitions, floor-matched spacing and congestion highlighting. For each active manifold the planner checks 1″ (25.4 mm) steps from shortest to longest. It first tries up to 4 ft (1.2192 m), then extends only as needed to 8 ft (2.4384 m). The preview shows the result for each manifold. **Show on plan** applies it. When routes are visible, editing the layout recalculates the lengths in the background.
