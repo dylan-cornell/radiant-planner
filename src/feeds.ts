@@ -72,11 +72,15 @@ export function connectionConflict(a: Outgoing, b: Outgoing) {
   return feedConflict(a.path, b.path, m && radius ? { center: m, radius } : undefined)
 }
 
-function distance(a: Point, b: Point, p: Point) {
+function project(a: Point, b: Point, p: Point) {
   const x = b.x - a.x,
     y = b.y - a.y
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1)))
-  return Math.hypot(p.x - a.x - x * t, p.y - a.y - y * t)
+  return { x: a.x + x * t, y: a.y + y * t }
+}
+const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+function distance(a: Point, b: Point, p: Point) {
+  return gap(project(a, b, p), p)
 }
 function tooClose([a, b]: Segment, [c, e]: Segment, d: number) {
   if (
@@ -104,6 +108,7 @@ export function crowded(m: Manifold | undefined, paths: Point[][]) {
 }
 
 type FeedLoop = {
+  port?: number
   connectionOverride?: number
   spacing: number
   leads: Point[][]
@@ -132,16 +137,67 @@ export function gridEntry(path: Point[], back: boolean, m: Manifold) {
   return after(back ? path.slice().reverse() : path, transitionLength(m))[0]?.[0]
 }
 
-export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[]) {
+export type FeedEnd = { port: number; part: number }
+export type FeedIssue = {
+  first: FeedEnd
+  points: Segment
+} & (
+  | { kind: 'diagonal' }
+  | { kind: 'circle' | 'grid'; second: FeedEnd; actual: number; required: number }
+)
+
+// Locate the actual closest pair on the clipped segments. A gap at a circle
+// exit or in the middle of a straight leg may be far from either edit handle.
+function closest([a, b]: Segment, [c, d]: Segment): Segment {
+  const det = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x)
+  if (det && intersects(a, b, c, d)) {
+    const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / det
+    if (t >= 0 && t <= 1) {
+      const point = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }
+      return [point, point]
+    }
+  }
+  const pairs: Segment[] = [
+    [a, project(c, d, a)],
+    [b, project(c, d, b)],
+    [project(a, b, c), c],
+    [project(a, b, d), d],
+  ]
+  return pairs.reduce((p, q) => (gap(...p) <= gap(...q) ? p : q))
+}
+
+// Normal routing stops on the first violation. Only manual editing needs
+// the minimum distance and coordinates for each offending pair.
+function spacingProblem(
+  a: Segment[],
+  b: Segment[],
+  required: number,
+  details?: (points: Segment) => void,
+) {
+  if (!details) return a.some((s) => b.some((t) => tooClose(s, t, required)))
+  let best: Segment | undefined
+  for (const s of a)
+    for (const t of b) {
+      if (!tooClose(s, t, required)) continue
+      const pair = closest(s, t)
+      if (!best || gap(...pair) < gap(...best)) best = pair
+    }
+  if (best) details(best)
+  return !!best
+}
+
+export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[], details?: FeedIssue[]) {
   const conflicts = new Set<Point[]>()
   let inner = false,
     outer = false,
     diagonal = false
   if (m && (m.feeds?.integrated || m.feeds?.spacing)) {
-    const seen: { path: Point[]; inside: Segment[]; grid: Segment[]; pitch: number }[] = []
+    const seen: { path: Point[]; inside: Segment[]; grid: Segment[]; pitch: number; end: FeedEnd }[] =
+      []
     const limit = transitionLength(m)
     for (const l of loops)
       for (const [j, path] of l.leads.entries()) {
+        const end = { port: l.port ?? 0, part: j + 1 }
         const outward = (p: Point[]) => (j ? p.slice().reverse() : p)
         const inside = outside(path, m)
         const gridPart = (points: Point[]) => {
@@ -154,15 +210,47 @@ export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[]) {
         const pitch = gridPitch(m, l.spacing)
         if (grid.length) {
           const straight = l.curves ? gridPart(l.curves[j].controls) : grid
-          if (straight.some(([a, b]) => Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 1e-6)) {
+          const slant = straight.find(
+            ([a, b]) => Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 1e-6,
+          )
+          if (slant) {
+            details?.push({ kind: 'diagonal', first: end, points: slant })
             diagonal = true
             conflicts.add(path)
           }
         }
         for (const other of seen) {
-          const tight = inside.some((a) => other.inside.some((b) => tooClose(a, b, innerPitch(m))))
-          const close = grid.some((a) =>
-            other.grid.some((b) => tooClose(a, b, Math.max(pitch, other.pitch))),
+          const minimum = innerPitch(m),
+            gridMinimum = Math.max(pitch, other.pitch)
+          const tight = spacingProblem(
+            inside,
+            other.inside,
+            minimum,
+            details &&
+              ((points) =>
+                details.push({
+                  kind: 'circle',
+                  first: end,
+                  second: other.end,
+                  required: minimum,
+                  actual: gap(...points),
+                  points,
+                })),
+          )
+          const close = spacingProblem(
+            grid,
+            other.grid,
+            gridMinimum,
+            details &&
+              ((points) =>
+                details.push({
+                  kind: 'grid',
+                  first: end,
+                  second: other.end,
+                  required: gridMinimum,
+                  actual: gap(...points),
+                  points,
+                })),
           )
           if (tight || close) {
             inner ||= tight
@@ -171,7 +259,7 @@ export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[]) {
             conflicts.add(other.path)
           }
         }
-        seen.push({ path, inside, grid, pitch })
+        seen.push({ path, inside, grid, pitch, end })
       }
   }
   const problem = !conflicts.size

@@ -25,7 +25,8 @@ import { useEditView } from './useEditView.ts'
 import { EditManifold } from './EditManifold.tsx'
 import { CornerTools } from './CornerTools.tsx'
 import { leadPath } from './leadBends.ts'
-import { connectionRadius } from './feeds.ts'
+import { connectionRadius, type FeedEnd, type FeedIssue } from './feeds.ts'
+import { prioritizeFeeds, fitFeeds } from './feedFit.ts'
 import { connectPort, defaultPitch, portPoint, numberedPort, manifoldCorners } from './ports.ts'
 import './loopEditor.css'
 
@@ -86,6 +87,7 @@ export function LoopEditor({
   }
   function go(i: number, tab: number, active: number, next = route) {
     setRoute(next)
+    setIssueIndex(0)
     if (next !== route || i !== index || (tab !== part && (!map.atPort || !tab))) map.reset()
     switchLoop(i)
     choose(tab)
@@ -114,12 +116,24 @@ export function LoopEditor({
     const dialog = container.current?.closest('dialog')
     if (dialog) dialog.scrollTop = 0
   }, [])
-  const { loops, error, preview, touched } = useMemo(
-    () => reviewDraft(plan, routes, original, draft, route),
-    [plan, routes, original, draft, route],
-  )
+  const { loops, error, preview, touched, details } = useMemo(() => {
+    const details: FeedIssue[] = []
+    return { ...reviewDraft(plan, routes, original, draft, route, details), details }
+  }, [plan, routes, original, draft, route])
   const saveEdits = (partial: boolean) => save(saveDraft(plan, original, draft, route, index, partial))
   const edited = loops[index]
+  const [issueIndex, setIssueIndex] = useState(0)
+  const [failure, setFailure] = useState<{ draft: Draft; port: number }>()
+  const failedFit = failure?.draft === draft && failure.port === port
+  const issues = useMemo(() => prioritizeFeeds(details, port, part), [details, port, part])
+  const currentIssue = issueIndex < issues.length ? issueIndex : 0
+  const issue = issues[currentIssue]
+  const endsInIssue = issue
+    ? issue.kind === 'diagonal'
+      ? [issue.first]
+      : [issue.first, issue.second]
+    : []
+  const related = endsInIssue.some((e) => e.port === port)
   const hasOverrides =
     m && preview.some((r) => r.row.manifold?.id === m.id && r.loops.some((l) => l.connectionOverride))
   const geometry = edited?.curves?.[part - 1]
@@ -145,6 +159,34 @@ export function LoopEditor({
   const step = units === 'ft' ? 1 : 10 / 25.4
   const color = part === 1 ? '#db460d' : part === 2 ? '#175ac3' : '#087d70'
   const digits = (n: number) => (units === 'ft' ? +n.toFixed(2) + '″' : Math.round(n * 25.4) + ' mm')
+  const measure = (n: number) => (units === 'ft' ? +n.toFixed(3) + '″' : +(n * 25.4).toFixed(2) + ' mm')
+  const feedName = (end: FeedEnd) => 'P' + end.port + (end.part === 1 ? ' supply' : ' return')
+  const detail = !issue
+    ? ''
+    : issue.kind === 'diagonal'
+      ? 'Diagonal beyond transition'
+      : (measure(issue.actual) === measure(issue.required) ? '< ' : '') +
+        measure(issue.actual) +
+        ' apart · ' +
+        measure(issue.required) +
+        ' min ' +
+        (issue.kind === 'circle' ? 'outside circle' : 'beyond transition')
+  function locate(end: FeedEnd) {
+    const slot = bank.get(end.port)
+    if (slot && !slot.reserved) {
+      const ps = draft.get(slot.route)!.runs[slot.index].leads[end.part - 1]
+      go(slot.index, end.part, end.part === 1 ? 1 : ps.length - 2, slot.route)
+    }
+    map.fit(issue.points)
+  }
+  function repair() {
+    const next = fitFeeds(plan, routes, original, draft, route, index)
+    if (!next) return setFailure({ draft, port })
+    record(run)
+    setRun(next)
+    setIssueIndex(0)
+    map.fit(extent(next))
+  }
   function extent(source: RunPath) {
     const path = pathOf(source, part)
     return m ? [...path, ...(!part ? source.leads.flat() : []), ...manifoldCorners(m)] : path
@@ -444,6 +486,26 @@ export function LoopEditor({
               <circle cx={map.tip.x} cy={map.tip.y} r={r} fill="#ecfffa" />
             </g>
           )}
+          {issue && (
+            <g
+              data-feed-gap=""
+              pointerEvents="none"
+              stroke="#b03317"
+              strokeWidth={r * 0.27}
+              fill="#ffb3224d"
+            >
+              <line
+                x1={issue.points[0].x}
+                y1={issue.points[0].y}
+                x2={issue.points[1].x}
+                y2={issue.points[1].y}
+                strokeWidth={r * 0.5}
+              />
+              {issue.points.map((p, i) => (
+                <circle key={i} cx={p.x} cy={p.y} r={r * 1.35} />
+              ))}
+            </g>
+          )}
           {m && (
             <EditManifold
               m={m}
@@ -511,7 +573,7 @@ export function LoopEditor({
         </div>
         {expanded && error && (
           <div role="alert" className="editWarning">
-            {error}
+            {issue ? endsInIssue.map(feedName).join(' / ') + ' · ' + detail : error}
           </div>
         )}
       </div>
@@ -755,16 +817,46 @@ export function LoopEditor({
               <strong>{edited && isFinite(edited.minRadius) ? digits(edited.minRadius) : '–'}</strong>
             </span>
           </div>
-          <p role="status" className={error || hasOverrides ? 'issue' : 'editOk'}>
-            {error ||
-              (hasOverrides ? (
-                'Connection override active. Check the marked takeoffs at the manifold.'
-              ) : (
-                <>
-                  <Check size={16} /> No crossings detected. Check spacing and feed bends.
-                </>
-              ))}
-          </p>
+          {issue ? (
+            <div className="issue feedGap">
+              <div className="gapActions">
+                {endsInIssue.map((end) => (
+                  <button key={feedName(end)} onClick={() => locate(end)}>
+                    {feedName(end)}
+                  </button>
+                ))}
+                {issues.length > 1 && (
+                  <button onClick={() => setIssueIndex((currentIssue + 1) % issues.length)}>
+                    Next {currentIssue + 1}/{issues.length}
+                  </button>
+                )}
+              </div>
+              <div role="status">{detail}</div>
+              {failedFit && <small>No fit found. Move the marked leads or undo the edit.</small>}
+              <div className="gapActions">
+                <button onClick={() => map.fit(issue.points)}>
+                  <LocateFixed size={15} />
+                  Zoom to gap
+                </button>
+                {related && (
+                  <button onClick={repair} className="fitFeeds" disabled={failedFit}>
+                    Fit feeds · P{port}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p role="status" className={error || hasOverrides ? 'issue' : 'editOk'}>
+              {error ||
+                (hasOverrides ? (
+                  'Connection override active. Check the marked takeoffs at the manifold.'
+                ) : (
+                  <>
+                    <Check size={16} /> No crossings detected. Check spacing and feed bends.
+                  </>
+                ))}
+            </p>
+          )}
         </div>
         <div className="groupActions">
           <button onClick={cancel}>Back</button>

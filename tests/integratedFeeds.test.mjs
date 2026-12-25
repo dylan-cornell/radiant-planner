@@ -16,6 +16,8 @@ import { generateRoutes } from '../src/routes.ts'
 import { review, snapshot, withLock } from '../src/manual.ts'
 import { installation } from '../src/installation.ts'
 import { pathLength } from '../src/connections.ts'
+import { assignPort, startDraft, setPath, reviewDraft, saveDraft } from '../src/portDraft.ts'
+import { fitFeeds, prioritizeFeeds } from '../src/feedFit.ts'
 
 const room = { name: 'Shop', id: 'r', openings: [], x: 0, y: 0, w: 564, h: 348 }
 const group = { ...room, kind: 'group', id: 'g' }
@@ -341,4 +343,101 @@ test('legacy settings, manual lengths and invalid automatic lengths', () => {
       readPlan({ ...shop, manifolds: [{ ...m, feeds: { integrated: true, ...patch } }] }),
     )
   }
+})
+
+test('manual feed diagnostics measure clipped legs and interior intersections', () => {
+  const manifold = { ...m, x: 0, y: 0, feeds: { spacing: 3, radius: 10 } }
+  const supply = {
+    port: 1,
+    spacing: 8,
+    leads: [
+      [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+      ],
+    ],
+  }
+  const paired = {
+    port: 2,
+    spacing: 8,
+    leads: [
+      [],
+      [
+        { x: 20, y: 4 },
+        { x: 0, y: 0 },
+      ],
+    ],
+  }
+  const gaps = []
+  const result = checkFeeds(manifold, [supply, paired], gaps)
+  assert.equal(result.conflicts.size, 2)
+  assert.equal(gaps.length, 1)
+  assert.equal(gaps[0].required, 3)
+  assert.ok(Math.abs(gaps[0].actual - 20 * Math.sin(Math.atan(0.2) / 2)) < 1e-6)
+  assert.ok(gaps[0].points.every((p) => Math.hypot(p.x, p.y) >= 10 - 1e-6))
+  const crossing = {
+    ...paired,
+    leads: [
+      [],
+      [
+        { x: 15, y: 6 },
+        { x: 15, y: -6 },
+      ],
+    ],
+  }
+  const details = []
+  checkFeeds(manifold, [supply, crossing], details)
+  assert.equal(details[0].actual, 0)
+  assert.deepEqual(details[0].points, [
+    { x: 15, y: 0 },
+    { x: 15, y: 0 },
+  ])
+})
+
+test('refit a crowded port 2 return without changing floor runs, bends, ports or spacing rules', () => {
+  const plan = {
+    ...shop,
+    manifolds: [{ ...m, feeds: { integrated: true, transition: 64, automatic: false } }],
+  }
+  const { r, routes } = layout(plan)
+  const base = startDraft(routes, r)
+  const connected = assignPort(routes, base, r, 1, 2)
+  const source = connected.get(r).runs[1]
+  const back = source.leads[1].map((p, k) =>
+    k === 3 ? { x: 105, y: 26 } : k === 1 || k === 2 ? { ...p, bendRadius: 6 } : p,
+  )
+  const draft = setPath(connected, r, 1, { ...source, leads: [source.leads[0], back] })
+  const issues = []
+  const reviewed = reviewDraft(plan, routes, base, draft, r, issues)
+  assert.match(reviewed.error, /outside the connection circle/)
+  const sorted = prioritizeFeeds(issues, 2, 2)
+  assert.deepEqual(
+    sorted.map((d) => d.kind),
+    ['circle', 'grid', 'diagonal'],
+  )
+  const [circle, grid] = sorted
+  assert.deepEqual(circle.first, { port: 3, part: 1 })
+  assert.deepEqual(circle.second, { port: 2, part: 2 })
+  assert.equal(circle.required, 2.5)
+  assert.ok(Math.abs(circle.actual - 0.473) < 0.001)
+  assert.equal(grid.required, 8)
+  assert.ok(grid.actual < grid.required)
+  const fit = fitFeeds(plan, routes, base, draft, r, 1)
+  assert.ok(fit)
+  assert.deepEqual(fit, {
+    ...source,
+    leads: [source.leads[0], back.map((p, k) => (k === 3 ? { x: 105, y: 22 } : p))],
+  })
+  assert.equal(draft.get(r).runs[1].leads[1][3].y, 26)
+  const next = setPath(draft, r, 1, fit)
+  assert.ok(!reviewDraft(plan, routes, base, next, r).error)
+  const saved = readPlan(JSON.parse(JSON.stringify(saveDraft(plan, base, next, r, 1, false))))
+  assert.deepEqual(saved.manifolds[0].feeds, plan.manifolds[0].feeds)
+  const restored = snapshot(layout(saved).r)
+  assert.deepEqual(restored.ports, connected.get(r).ports)
+  assert.deepEqual(restored.runs[1], fit)
+  const badFloor = structuredClone(draft.get(r).runs[1])
+  badFloor.points[1] = { x: -5, y: -5 }
+  const invalid = setPath(draft, r, 1, badFloor)
+  assert.equal(fitFeeds(plan, routes, base, invalid, r, 1), undefined)
 })

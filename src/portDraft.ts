@@ -1,3 +1,4 @@
+import type { FeedIssue } from './feeds.ts'
 import { snapshot, review, validLock, type RouteLock, type RunPath } from './manual.ts'
 import type { Plan } from './model.ts'
 import { lockedLoops, type Route } from './routes.ts'
@@ -82,7 +83,14 @@ export function changes(base: Draft, draft: Draft, route: Route) {
   )
 }
 
-export function reviewDraft(plan: Plan, routes: Route[], base: Draft, draft: Draft, active: Route) {
+export function reviewDraft(
+  plan: Plan,
+  routes: Route[],
+  base: Draft,
+  draft: Draft,
+  active: Route,
+  details?: FeedIssue[],
+) {
   const touched = Array.from(draft.keys()).filter((r) => r === active || changes(base, draft, r).length)
   // Validate against the other ends of swaps as they now stand, including
   // neighbors in another group on this manifold.
@@ -92,7 +100,7 @@ export function reviewDraft(plan: Plan, routes: Route[], base: Draft, draft: Dra
       ? { ...r, loops: lockedLoops(r.row, lock) }
       : r
   })
-  const check = (r: Route) => review(plan, preview, preview[routes.indexOf(r)], draft.get(r)!)
+  const check = (r: Route) => review(plan, preview, preview[routes.indexOf(r)], draft.get(r)!, details)
   const result = check(active)
   let error = result.error
   for (const r of touched) {

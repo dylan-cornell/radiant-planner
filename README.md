@@ -4,6 +4,12 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
+**v1.4.4 · Find and fix crowded feeds**
+
+In **Routes → Edit**, a spacing warning names the two feeds and shows their closest center-to-center gap and the minimum required there. Choose **Zoom to gap** to see the marked points. **Next** cycles through the conflicts, including diagonal segments that extend past the transition.
+
+Tap a feed name to edit that supply or return. **Fit feeds** tries to move the selected port’s approach onto its grid lane while keeping the floor runs, port assignments and spacing settings. Review the result, then choose **Keep & lock group → Show on plan** or **Undo edit**. If the planner cannot find a fit that passes the checks, the draft stays unchanged. Adjust the marked leads by hand or undo the edit. The inside-circle override only applies within the circle.
+
 **v1.4.3 · Manual connections at the manifold**
 
 Open **Routes → Edit** beside a loop. Select **Supply** or **Return** and tap the radius beside **Override inside circle** to zoom to the dashed connection circle. If the two-dimensional drawing shows takeoffs crossing or overlapping at different elevations, enable the override on the affected loop. Both leads may cross other feeds on that same manifold inside the circle. Verify their actual separation and bend clearances on site.

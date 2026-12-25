@@ -1,6 +1,13 @@
 import { loopLabel, portPoint } from './ports.ts'
 import { leadTurn, removeBendTail, validRadius, type LeadPoint } from './leadBends.ts'
-import { checkFeeds, inCorridor, outgoing, connectionConflict, type Outgoing } from './feeds.ts'
+import {
+  checkFeeds,
+  inCorridor,
+  outgoing,
+  connectionConflict,
+  type Outgoing,
+  type FeedIssue,
+} from './feeds.ts'
 import { wallRules, wallProblem } from './setbacks.ts'
 import { reserved } from './boiler.ts'
 import { lockedLoops } from './routes.ts'
@@ -190,7 +197,13 @@ export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
   return leads.reduce((next, _, i) => removeBendTail(next, i), { ...run, points: path, leads })
 }
 
-export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loop[]) {
+export function lockProblem(
+  plan: Plan,
+  group: Room,
+  lock: RouteLock,
+  loops: Loop[],
+  details?: FeedIssue[],
+) {
   const m = plan.manifolds?.find((m) => m.id === lock.manifold)
   if (lock.manifold && !m) return 'The locked manifold was removed.'
   const minimum = (group.assignment?.pex ?? plan.pex)?.radius
@@ -209,7 +222,7 @@ export function lockProblem(plan: Plan, group: Room, lock: RouteLock, loops: Loo
       if (curve.error) return (i ? 'Return' : 'Supply') + ' · ' + curve.error
   if (loops.some((l) => inCorridor(m, l.points)))
     return 'Floor passes cannot enter the reserved feed corridor.'
-  const check = checkFeeds(m, loops)
+  const check = checkFeeds(m, loops, details)
   if (check.problem) return check.problem
   const wallError = wallProblem(wallRules(plan), loops)
   if (wallError) return wallError
@@ -265,7 +278,13 @@ export function jog(points: Point[], i: number, offset: number) {
   return [...points.slice(0, i + 1), p, ...shifted, q, ...points.slice(i + 1)]
 }
 
-export function review(plan: Plan, routes: Route[], route: Route, lock: RouteLock) {
+export function review(
+  plan: Plan,
+  routes: Route[],
+  route: Route,
+  lock: RouteLock,
+  details?: FeedIssue[],
+) {
   if (
     lock.runs.some((r) =>
       [r.points, ...r.leads].some((path) => path.some((p, i) => i && distance(p, path[i - 1]) <= 1e-6)),
@@ -276,12 +295,12 @@ export function review(plan: Plan, routes: Route[], route: Route, lock: RouteLoc
     return { error: 'Check port assignments and keep the group under 4,096 route points.', loops: [] }
   const { row } = route
   const loops = lockedLoops(row, lock)
-  const error = lockProblem(plan, row.group, lock, loops)
+  const error = lockProblem(plan, row.group, lock, loops, details)
   if (error) return { error, loops }
   const nearby = routes
     .filter((r) => r !== route && r.row.manifold?.id === row.manifold?.id)
     .flatMap((r) => r.loops)
-  const check = checkFeeds(row.manifold, [...loops, ...nearby])
+  const check = checkFeeds(row.manifold, [...loops, ...nearby], details)
   if (check.problem) return { error: check.problem, loops }
   const otherRoutes = routes.filter((r) => r !== route)
   const feeds = loops.flatMap((l) => l.leads.map((_, i) => outgoing(row.manifold, l, i)))

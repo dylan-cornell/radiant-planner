@@ -545,3 +545,52 @@ dialog.generateDialog:has(.loopEditor) {
   color: #90400e;
   font-weight: 600;
 }
+.editDetails .feedGap {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 6px 9px;
+  border: 1px solid #f3c399;
+}
+.gapActions {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.gapActions button {
+  flex: 1;
+  color: #81390c;
+  font-weight: 650;
+  padding: 0 4px;
+  gap: 4px;
+  min-height: 36px;
+  white-space: normal;
+}
+.gapActions:first-child button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.gapActions:last-child {
+  margin-top: 6px;
+}
+.gapActions:last-child button {
+  background: white;
+}
+.gapActions:last-child .fitFeeds {
+  background: #116e65;
+  color: white;
+}
+.feedGap small {
+  display: block;
+  font-size: 12px;
+}
+.editDetails:has(.feedGap) {
+  scroll-padding-bottom: 130px;
+}
+@media (max-width: 610px) and (max-height: 670px), (max-height: 350px) {
+  .editDetails .feedGap {
+    position: static;
+  }
+  .editDetails:has(.feedGap) {
+    scroll-padding-bottom: 0;
+  }
+}
