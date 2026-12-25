@@ -52,6 +52,17 @@ const poly = (ps: Point[]) => ps.map(coord).join(' ')
 const distance = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
 const mid = (p: Point, q: Point) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 })
 const pathOf = (r: RunPath, part: number) => (part ? r.leads[part - 1] : r.points)
+// Switching ports can reorder or reverse the same pair of feeds.
+function issueKey(issue: FeedIssue) {
+  const ends = issue.kind === 'diagonal' ? [issue.first] : [issue.first, issue.second]
+  return (
+    issue.kind +
+    ends
+      .map((e) => e.port + '/' + e.part)
+      .sort()
+      .join(',')
+  )
+}
 
 export function LoopEditor({
   plan,
@@ -87,7 +98,7 @@ export function LoopEditor({
   }
   function go(i: number, tab: number, active: number, next = route) {
     setRoute(next)
-    setIssueIndex(0)
+    setSelectedIssue(undefined)
     if (next !== route || i !== index || (tab !== part && (!map.atPort || !tab))) map.reset()
     switchLoop(i)
     choose(tab)
@@ -116,17 +127,28 @@ export function LoopEditor({
     const dialog = container.current?.closest('dialog')
     if (dialog) dialog.scrollTop = 0
   }, [])
-  const { loops, error, preview, touched, details } = useMemo(() => {
+  const canLockEdits = lock.runs.length > 1 && (!g.lock || !!g.lock.fixed)
+  const { loops, error, preview, touched, details, editError } = useMemo(() => {
     const details: FeedIssue[] = []
-    return { ...reviewDraft(plan, routes, original, draft, route, details), details }
-  }, [plan, routes, original, draft, route])
+    const group = reviewDraft(plan, routes, original, draft, route, details)
+    if (!canLockEdits || !group.error) return { ...group, details, editError: group.error }
+    const blocking: FeedIssue[] = []
+    const edits = reviewDraft(plan, routes, original, draft, route, blocking, index)
+    // A group warning can mask a different error on the actual edit.
+    return { ...group, details: edits.error ? blocking : details, editError: edits.error }
+  }, [plan, routes, original, draft, route, canLockEdits, index])
   const saveEdits = (partial: boolean) => save(saveDraft(plan, original, draft, route, index, partial))
   const edited = loops[index]
-  const [issueIndex, setIssueIndex] = useState(0)
+  const [selectedIssue, setSelectedIssue] = useState<string>()
   const [failure, setFailure] = useState<{ draft: Draft; port: number }>()
   const failedFit = failure?.draft === draft && failure.port === port
   const issues = useMemo(() => prioritizeFeeds(details, port, part), [details, port, part])
-  const currentIssue = issueIndex < issues.length ? issueIndex : 0
+  const currentIssue = selectedIssue
+    ? Math.max(
+        0,
+        issues.findIndex((i) => issueKey(i) === selectedIssue),
+      )
+    : 0
   const issue = issues[currentIssue]
   const endsInIssue = issue
     ? issue.kind === 'diagonal'
@@ -134,6 +156,8 @@ export function LoopEditor({
       : [issue.first, issue.second]
     : []
   const related = endsInIssue.some((e) => e.port === port)
+  const canEdit = (end: FeedEnd) => bank.get(end.port)?.reserved === false
+  const partialOnly = !!error && !editError
   const hasOverrides =
     m && preview.some((r) => r.row.manifold?.id === m.id && r.loops.some((l) => l.connectionOverride))
   const geometry = edited?.curves?.[part - 1]
@@ -173,18 +197,23 @@ export function LoopEditor({
         (issue.kind === 'circle' ? 'outside circle' : 'beyond transition')
   function locate(end: FeedEnd) {
     const slot = bank.get(end.port)
-    if (slot && !slot.reserved) {
-      const ps = draft.get(slot.route)!.runs[slot.index].leads[end.part - 1]
-      go(slot.index, end.part, end.part === 1 ? 1 : ps.length - 2, slot.route)
-    }
-    map.fit(issue.points)
+    if (!slot || slot.reserved) return
+    const ps = draft.get(slot.route)!.runs[slot.index].leads[end.part - 1]
+    const point = issue.points[end === issue.first ? 0 : 1]
+    let nearest = 1
+    for (let i = 2; i < ps.length - 1; i++)
+      if (distance(ps[i], point) < distance(ps[nearest], point)) nearest = i
+    go(slot.index, end.part, nearest, slot.route)
+    setSelectedIssue(issueKey(issue))
+    if (map.pan) map.togglePan()
+    map.fit(ps.length > 2 ? [...issue.points, ps[nearest]] : issue.points)
   }
   function repair() {
     const next = fitFeeds(plan, routes, original, draft, route, index)
     if (!next) return setFailure({ draft, port })
     record(run)
     setRun(next)
-    setIssueIndex(0)
+    setSelectedIssue(undefined)
     map.fit(extent(next))
   }
   function extent(source: RunPath) {
@@ -469,7 +498,7 @@ export function LoopEditor({
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
-                stroke={error ? '#bd2936' : '#ed581f'}
+                stroke={editError ? '#bd2936' : '#ed581f'}
                 strokeWidth={r * 0.72}
               />
             )}
@@ -486,7 +515,7 @@ export function LoopEditor({
               <circle cx={map.tip.x} cy={map.tip.y} r={r} fill="#ecfffa" />
             </g>
           )}
-          {issue && (
+          {issue && related && (
             <g
               data-feed-gap=""
               pointerEvents="none"
@@ -571,9 +600,9 @@ export function LoopEditor({
             <Scan />
           </button>
         </div>
-        {expanded && error && (
+        {expanded && editError && (
           <div role="alert" className="editWarning">
-            {issue ? endsInIssue.map(feedName).join(' / ') + ' · ' + detail : error}
+            {issue ? endsInIssue.map(feedName).join(' / ') + ' · ' + detail : editError || error}
           </div>
         )}
       </div>
@@ -819,49 +848,75 @@ export function LoopEditor({
           </div>
           {issue ? (
             <div className="issue feedGap">
+              {!related && (
+                <strong>
+                  {partialOnly
+                    ? 'You can lock your edits. Other feeds need review.'
+                    : 'Another port needs attention before saving.'}
+                </strong>
+              )}
               <div className="gapActions">
                 {endsInIssue.map((end) => (
-                  <button key={feedName(end)} onClick={() => locate(end)}>
+                  <button key={feedName(end)} disabled={!canEdit(end)} onClick={() => locate(end)}>
+                    {canEdit(end) ? 'Edit ' : 'Reserved '}
                     {feedName(end)}
                   </button>
                 ))}
                 {issues.length > 1 && (
-                  <button onClick={() => setIssueIndex((currentIssue + 1) % issues.length)}>
+                  <button
+                    onClick={() =>
+                      setSelectedIssue(issueKey(issues[(currentIssue + 1) % issues.length]))
+                    }
+                  >
                     Next {currentIssue + 1}/{issues.length}
                   </button>
                 )}
               </div>
               <div role="status">{detail}</div>
-              {failedFit && <small>No fit found. Move the marked leads or undo the edit.</small>}
-              <div className="gapActions">
-                <button onClick={() => map.fit(issue.points)}>
-                  <LocateFixed size={15} />
-                  Zoom to gap
-                </button>
-                {related && (
+              {endsInIssue.some((e) => !canEdit(e)) && (
+                <small>
+                  Reserved feeds belong to an incomplete group. Review its connections in Routes.
+                </small>
+              )}
+              {related && failedFit && (
+                <small>No fit found. Move the marked leads or undo the edit.</small>
+              )}
+              {related && (
+                <div className="gapActions">
+                  <button onClick={() => map.fit(issue.points)}>
+                    <LocateFixed size={15} />
+                    Zoom to gap
+                  </button>
                   <button onClick={repair} className="fitFeeds" disabled={failedFit}>
                     Fit feeds · P{port}
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           ) : (
             <p role="status" className={error || hasOverrides ? 'issue' : 'editOk'}>
-              {error ||
-                (hasOverrides ? (
-                  'Connection override active. Check the marked takeoffs at the manifold.'
-                ) : (
-                  <>
-                    <Check size={16} /> No crossings detected. Check spacing and feed bends.
-                  </>
-                ))}
+              {partialOnly
+                ? 'You can lock your edits. Other feeds need review. ' + error
+                : editError ||
+                  error ||
+                  (hasOverrides ? (
+                    'Connection override active. Check the marked takeoffs at the manifold.'
+                  ) : (
+                    <>
+                      <Check size={16} /> No crossings detected. Check spacing and feed bends.
+                    </>
+                  ))}
             </p>
           )}
         </div>
         <div className="groupActions">
           <button onClick={cancel}>Back</button>
-          {lock.runs.length > 1 && (!g.lock || g.lock.fixed) && (
-            <button disabled={!!error} onClick={() => saveEdits(true)}>
+          {canLockEdits && (
+            <button
+              disabled={!!editError}
+              className={partialOnly ? 'primary' : undefined}
+              onClick={() => saveEdits(true)}
+            >
               Lock edits
             </button>
           )}

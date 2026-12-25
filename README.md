@@ -4,6 +4,12 @@ An open-source project for planning radiant floor heating on a phone, tablet or 
 
 [Open Radiant Planner](https://dylan-cornell.github.io/radiant-planner/)
 
+**v1.4.5 · Save a loop while other feeds need work**
+
+In **Routes → Edit**, use **Lock edits** to keep the selected loop and your changes while unrelated, unlocked feeds still need attention. The planner checks the selected loop, all changed loops, both sides of a port swap and existing locks against neighboring feeds. Unresolved conflicts stay visible in Routes and on the plan. **Keep & lock group** still requires the whole group to pass.
+
+Choose **Edit P2 return** or **Edit P2 supply** in a warning to switch directly to that feed and its nearest editable point. Use the loop selector at the top to return to P1. Your unsaved changes stay in the editor. The **Loop port** control reassigns ports, so use it only when you intend to move or swap connections.
+
 **v1.4.4 · Find and fix crowded feeds**
 
 In **Routes → Edit**, a spacing warning names the two feeds and shows their closest center-to-center gap and the minimum required there. Choose **Zoom to gap** to see the marked points. **Next** cycles through the conflicts, including diagonal segments that extend past the transition.

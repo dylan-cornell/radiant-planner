@@ -83,6 +83,17 @@ export function changes(base: Draft, draft: Draft, route: Route) {
   )
 }
 
+// Use the same set of protected runs for validation and persistence.
+// Port swaps count as edits on both sides, even across groups.
+function lockForSave(base: Draft, draft: Draft, route: Route, active: Route, index?: number) {
+  const lock = draft.get(route)!
+  const saved = route.row.group.lock
+  if (index === undefined || (saved && !saved.fixed)) return lock
+  const fixed = new Set([...(saved?.fixed ?? []), ...changes(base, draft, route)])
+  if (route === active) fixed.add(index)
+  return fixed.size < lock.runs.length ? { ...lock, fixed: [...fixed] } : lock
+}
+
 export function reviewDraft(
   plan: Plan,
   routes: Route[],
@@ -90,6 +101,7 @@ export function reviewDraft(
   draft: Draft,
   active: Route,
   details?: FeedIssue[],
+  partialIndex?: number,
 ) {
   const touched = Array.from(draft.keys()).filter((r) => r === active || changes(base, draft, r).length)
   // Validate against the other ends of swaps as they now stand, including
@@ -100,7 +112,14 @@ export function reviewDraft(
       ? { ...r, loops: lockedLoops(r.row, lock) }
       : r
   })
-  const check = (r: Route) => review(plan, preview, preview[routes.indexOf(r)], draft.get(r)!, details)
+  const check = (r: Route) =>
+    review(
+      plan,
+      preview,
+      preview[routes.indexOf(r)],
+      lockForSave(base, draft, r, active, partialIndex),
+      details,
+    )
   const result = check(active)
   let error = result.error
   for (const r of touched) {
@@ -122,14 +141,13 @@ export function saveDraft(
   partial: boolean,
 ): Plan {
   const updated = new Map<string, RouteLock>()
-  for (const [route, lock] of draft) {
+  for (const route of draft.keys()) {
     const changed = changes(base, draft, route)
     if (route !== active && !changed.length) continue
-    const group = route.row.group
-    const fixed = new Set([...(group.lock?.fixed ?? []), ...changed])
-    if (route === active) fixed.add(index)
-    const limited = partial && (!group.lock || group.lock.fixed) && fixed.size < lock.runs.length
-    updated.set(group.id, limited ? { ...lock, fixed: [...fixed] } : lock)
+    updated.set(
+      route.row.group.id,
+      lockForSave(base, draft, route, active, partial ? index : undefined),
+    )
   }
   return {
     ...plan,

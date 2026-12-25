@@ -117,6 +117,6 @@ export function fitFeeds(
       const loops = lockedLoops(route.row, proposed)
       if (checkFeeds(m, loops).problem) continue
       const next = setPath(draft, route, index, candidate)
-      if (!reviewDraft(plan, routes, base, next, route).error) return candidate
+      if (!reviewDraft(plan, routes, base, next, route, undefined, index).error) return candidate
     }
 }

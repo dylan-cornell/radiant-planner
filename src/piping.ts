@@ -290,7 +290,7 @@ export function schedule(plan: Plan, usable: Map<string, number>): Schedule {
           if (
             validLock(mixed) &&
             !fresh.some((l) => l.over || l.tight || l.blocked) &&
-            !lockProblem(plan, row.group, mixed, fresh)
+            !lockProblem(plan, row.group, { ...mixed, fixed: undefined }, fresh)
           ) {
             row.refreshed = mixed
             loops = fresh

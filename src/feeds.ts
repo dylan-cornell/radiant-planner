@@ -186,17 +186,31 @@ function spacingProblem(
   return !!best
 }
 
-export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[], details?: FeedIssue[]) {
+// Restrict a draft check to pairs involving at least one protected loop.
+// Still compare each protected feed against every neighbor, in either order.
+export function checkFeeds(
+  m: Manifold | undefined,
+  loops: FeedLoop[],
+  details?: FeedIssue[],
+  focus?: ReadonlySet<FeedLoop>,
+) {
   const conflicts = new Set<Point[]>()
   let inner = false,
     outer = false,
     diagonal = false
   if (m && (m.feeds?.integrated || m.feeds?.spacing)) {
-    const seen: { path: Point[]; inside: Segment[]; grid: Segment[]; pitch: number; end: FeedEnd }[] =
-      []
+    const seen: {
+      path: Point[]
+      inside: Segment[]
+      grid: Segment[]
+      pitch: number
+      end: FeedEnd
+      included: boolean
+    }[] = []
     const limit = transitionLength(m)
     for (const l of loops)
       for (const [j, path] of l.leads.entries()) {
+        const included = !focus || focus.has(l)
         const end = { port: l.port ?? 0, part: j + 1 }
         const outward = (p: Point[]) => (j ? p.slice().reverse() : p)
         const inside = outside(path, m)
@@ -208,7 +222,7 @@ export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[], details?:
         }
         const grid = m.feeds?.integrated ? gridPart(path) : []
         const pitch = gridPitch(m, l.spacing)
-        if (grid.length) {
+        if (included && grid.length) {
           const straight = l.curves ? gridPart(l.curves[j].controls) : grid
           const slant = straight.find(
             ([a, b]) => Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 1e-6,
@@ -220,6 +234,7 @@ export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[], details?:
           }
         }
         for (const other of seen) {
+          if (!included && !other.included) continue
           const minimum = innerPitch(m),
             gridMinimum = Math.max(pitch, other.pitch)
           const tight = spacingProblem(
@@ -259,7 +274,7 @@ export function checkFeeds(m: Manifold | undefined, loops: FeedLoop[], details?:
             conflicts.add(other.path)
           }
         }
-        seen.push({ path, inside, grid, pitch, end })
+        seen.push({ path, inside, grid, pitch, end, included })
       }
   }
   const problem = !conflicts.size

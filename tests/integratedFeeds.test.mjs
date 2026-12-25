@@ -441,3 +441,71 @@ test('refit a crowded port 2 return without changing floor runs, bends, ports or
   const invalid = setPath(draft, r, 1, badFloor)
   assert.equal(fitFeeds(plan, routes, base, invalid, r, 1), undefined)
 })
+
+test('P1 can be locked separately while untouched feeds remain flagged and editable', () => {
+  const plan = {
+    ...shop,
+    manifolds: [{ ...m, x: 63, feeds: { integrated: true, transition: 64, automatic: false } }],
+  }
+  const { r, routes } = layout(plan)
+  const base = startDraft(routes, r)
+  const source = base.get(r).runs[0]
+  const move = (dx, dy) => {
+    const [supply, back] = source.leads
+    return setPath(base, r, 0, {
+      ...source,
+      leads: [supply.map((p, k) => (k === 1 ? { x: p.x + dx, y: p.y + dy } : p)), back],
+    })
+  }
+  const draft = move(0, 1)
+  const reviewPort = (d, i) => reviewDraft(plan, routes, base, d, r, [], i).error
+  const details = []
+  assert.match(reviewDraft(plan, routes, base, draft, r, details).error, /too close/)
+  assert.ok(details.some((d) => d.second?.port === 2))
+  assert.equal(reviewPort(draft, 0), '')
+  assert.match(reviewPort(draft, 1), /too close/)
+  assert.match(reviewPort(move(1, 0), 0), /too close/)
+  assert.match(reviewPort(move(-1, 0), 0), /keep-out/)
+  const editedNeighbor = setPath(draft, r, 1, { ...base.get(r).runs[1], connectionOverride: 24 })
+  assert.match(reviewPort(editedNeighbor, 0), /too close/)
+  assert.match(reviewPort(assignPort(routes, draft, r, 0, 2), 0), /too close/)
+  const saved = readPlan(JSON.parse(JSON.stringify(saveDraft(plan, base, draft, r, 0, true))))
+  assert.deepEqual(saved.zones[0].lock.fixed, [0])
+  const reopened = layout(saved).r
+  assert.equal(reopened.loops.length, r.loops.length)
+  assert.deepEqual(reopened.loops[0].leads, draft.get(r).runs[0].leads)
+  assert.ok(reopened.crowded)
+  assert.ok(reopened.congested.has(reopened.loops[1].leads[1]))
+  assert.ok(!reopened.congested.has(reopened.loops[0].leads[0]))
+})
+
+test('scoped checks compare selected feeds in both orders and keep neighbor-only errors out', () => {
+  const manifold = { ...m, x: 0, y: 0, feeds: { radius: 10, spacing: 2.5 } }
+  const leg = (y) => [
+    { x: 0, y },
+    { x: 40, y },
+  ]
+  const p1 = { port: 1, spacing: 8, leads: [leg(9)] }
+  const p2 = { port: 2, spacing: 8, leads: [leg(0), leg(0).reverse()] }
+  for (const loops of [
+    [p1, p2],
+    [p2, p1],
+  ]) {
+    const details = []
+    assert.equal(checkFeeds(manifold, loops, details, new Set([p1])).problem, '')
+    assert.equal(details.length, 0)
+    assert.ok(checkFeeds(manifold, loops, details, new Set([p2])).problem)
+    assert.equal(details.length, 1)
+    assert.equal(details[0].actual, 0)
+    assert.equal(details[0].first.port, 2)
+    assert.equal(details[0].second.port, 2)
+    const moved = { ...p1, leads: [leg(1)] }
+    const crossing = checkFeeds(
+      manifold,
+      loops.map((l) => (l === p1 ? moved : l)),
+      [],
+      new Set([moved]),
+    )
+    assert.equal(crossing.conflicts.size, 3)
+  }
+})

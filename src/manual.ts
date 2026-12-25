@@ -197,6 +197,12 @@ export function editPath(run: RunPath, part: number, path: Point[]): RunPath {
   return leads.reduce((next, _, i) => removeBendTail(next, i), { ...run, points: path, leads })
 }
 
+// Open runs in a partial lock are a fallback draft. Their mutual feed
+// conflicts stay visible in generateRoutes until the user resolves them.
+function fixedLoops(lock: RouteLock, loops: Loop[]) {
+  return new Set(lock.fixed ? lock.fixed.map((i) => loops[i]) : loops)
+}
+
 export function lockProblem(
   plan: Plan,
   group: Room,
@@ -222,14 +228,15 @@ export function lockProblem(
       if (curve.error) return (i ? 'Return' : 'Supply') + ' · ' + curve.error
   if (loops.some((l) => inCorridor(m, l.points)))
     return 'Floor passes cannot enter the reserved feed corridor.'
-  const check = checkFeeds(m, loops, details)
+  const fixed = fixedLoops(lock, loops)
+  const check = checkFeeds(m, loops, details, fixed)
   if (check.problem) return check.problem
   const wallError = wallProblem(wallRules(plan), loops)
   if (wallError) return wallError
   const zones = [...(plan.zones ?? []), ...reserved(plan)]
   const local = pathInside(connectionRegion([group], zones, 0).free)
   const feeds = requiresContact(plan) ? local : pathInside(connectionRegion(plan.rooms, zones, 0).free)
-  const previous: Outgoing[] = []
+  const previous: { feed: Outgoing; fixed: boolean }[] = []
   for (const [i, l] of loops.entries()) {
     const issue = floorProblem(loops, i)
     if (issue) return issue
@@ -257,9 +264,9 @@ export function lockProblem(
           (plan.boiler ? ' Check boiler lines.' : '')
         )
       if (crossesFloor(path, terminal, loops)) return 'A feed crosses a floor run.'
-      if (previous.some((p) => connectionConflict(p, feed)))
+      if (previous.some((p) => (p.fixed || fixed.has(l)) && connectionConflict(p.feed, feed)))
         return 'Two feeds cross or overlap. Adjust the leads or review the connection circle.'
-      previous.push(feed)
+      previous.push({ feed, fixed: fixed.has(l) })
     }
   }
   return ''
@@ -300,10 +307,11 @@ export function review(
   const nearby = routes
     .filter((r) => r !== route && r.row.manifold?.id === row.manifold?.id)
     .flatMap((r) => r.loops)
-  const check = checkFeeds(row.manifold, [...loops, ...nearby], details)
+  const fixed = fixedLoops(lock, loops)
+  const check = checkFeeds(row.manifold, [...loops, ...nearby], details, fixed)
   if (check.problem) return { error: check.problem, loops }
   const otherRoutes = routes.filter((r) => r !== route)
-  const feeds = loops.flatMap((l) => l.leads.map((_, i) => outgoing(row.manifold, l, i)))
+  const feeds = [...fixed].flatMap((l) => l.leads.map((_, i) => outgoing(row.manifold, l, i)))
   for (const other of otherRoutes) {
     for (const l of other.loops) {
       for (const [j, path] of l.leads.entries()) {
